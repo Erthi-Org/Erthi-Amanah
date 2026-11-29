@@ -167,4 +167,23 @@
 
     <!-- Quran attribution -->
     <string name="quran_attribution">سورۃ البقرہ، آیت 180 (اقتباس)</string>
+    <string name="change_pin_title">پن تبدیل کریں</string>
+    <string name="change_pin_hint">پن تبدیل کرنے کے لیے موجودہ پن کی تصدیق کریں</string>
+    <string name="current_pin_label">موجودہ پن</string>
+    <string name="new_pin_label">نیا پن</string>
+    <string name="about_email_app_missing">کوئی ای میل ایپ دستیاب نہیں ہے</string>
+    <string name="vault_show_password">پاس ورڈ دکھائیں</string>
+    <string name="vault_hide_password">پاس ورڈ چھپائیں</string>
+    <string name="vault_copy_password">پاس ورڈ عارضی طور پر کاپی کریں</string>
+    <string name="will_edit">وصیت میں ترمیم کریں</string>
+    <string name="will_search">وصیتیں تلاش کریں</string>
+    <string name="will_no_matches">کوئی مماثل وصیت نہیں ملی</string>
+    <string name="will_legal_title">قانونی اطلاع</string>
+    <string name="will_confirm_save">میں سمجھ گیا، وصیت محفوظ کریں</string>
+    <string name="will_save_draft">مسودے کے طور پر محفوظ کریں</string>
+    <string name="will_title_field">وصیت کا عنوان</string>
+    <string name="will_body_field">وصیت کا متن</string>
+    <string name="will_save_error">وصیت کھولی یا محفوظ نہیں کی جا سکی۔ اسے دوبارہ کھولیں اور پھر کوشش کریں۔</string>
+    <string name="will_encrypted_body">آلے پر محفوظ کرتے وقت وصیت کے متن کو خفیہ کیا جاتا ہے۔</string>
+    <string name="will_save_final">حتمی وصیت محفوظ کریں</string>
 </resources>

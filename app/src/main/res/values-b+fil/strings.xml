@@ -167,4 +167,23 @@
 
     <!-- Quran attribution -->
     <string name="quran_attribution">Al-Baqara 2:180 (sipi)</string>
+    <string name="change_pin_title">Palitan ang PIN</string>
+    <string name="change_pin_hint">Kumpirmahin ang kasalukuyang PIN para mapalitan ito</string>
+    <string name="current_pin_label">Kasalukuyang PIN</string>
+    <string name="new_pin_label">Bagong PIN</string>
+    <string name="about_email_app_missing">Walang available na email app</string>
+    <string name="vault_show_password">Ipakita ang password</string>
+    <string name="vault_hide_password">Itago ang password</string>
+    <string name="vault_copy_password">Pansamantalang kopyahin ang password</string>
+    <string name="will_edit">I-edit ang testamento</string>
+    <string name="will_search">Maghanap ng mga testamento</string>
+    <string name="will_no_matches">Walang katugmang testamento</string>
+    <string name="will_legal_title">Legal na abiso</string>
+    <string name="will_confirm_save">Nauunawaan ko, i-save ang testamento</string>
+    <string name="will_save_draft">I-save bilang draft</string>
+    <string name="will_title_field">Pamagat ng testamento</string>
+    <string name="will_body_field">Teksto ng testamento</string>
+    <string name="will_save_error">Hindi mabuksan o mai-save ang testamento. Buksan itong muli at subukan ulit.</string>
+    <string name="will_encrypted_body">Ine-encrypt ang teksto ng testamento kapag sine-save sa device mo.</string>
+    <string name="will_save_final">I-save ang pinal na testamento</string>
 </resources>

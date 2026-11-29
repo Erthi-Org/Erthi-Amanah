@@ -13,6 +13,8 @@ The development candidate is reviewed in [PR #4](https://github.com/Erthi-Org/Er
 
 - The vault offers explicit copying after revealing a password. Verify the sensitive clipboard flag, expiry with foreground access, OS restrictions while backgrounded and preservation of a newer clipboard entry. [Debug Lint triage](LINT-TRIAGE.md)
 
+- The will editor saves a new draft only after Room confirms the write. Editing changes the existing record and preserves attachment references and creation time. Recheck the visual flow, search, record preservation and synthetic data. W17 remains Partial pending attachment linkage and safe export acceptance.
+
 ## Open acceptance criteria
 
 | Gate | Test or decision still required |

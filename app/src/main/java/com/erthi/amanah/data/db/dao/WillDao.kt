@@ -18,6 +18,21 @@ interface WillDao {
     @Update
     suspend fun updateWill(will: WillEntity)
 
+    @Query("""
+        UPDATE wills SET title = :title, content = :content, isDraft = :isDraft,
+            legalDisclaimer = :legalDisclaimer, updatedAt = :updatedAt
+        WHERE id = :id AND updatedAt = :expectedUpdatedAt
+    """)
+    suspend fun updateWillText(
+        id: Long,
+        expectedUpdatedAt: Long,
+        title: String,
+        content: String,
+        isDraft: Boolean,
+        legalDisclaimer: Boolean,
+        updatedAt: Long,
+    ): Int
+
     @Delete
     suspend fun deleteWill(will: WillEntity)
 

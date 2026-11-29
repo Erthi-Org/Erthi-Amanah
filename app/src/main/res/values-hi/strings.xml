@@ -167,4 +167,23 @@
 
     <!-- Quran attribution -->
     <string name="quran_attribution">सूरह अल-बक़रा 2:180 (अंश)</string>
+    <string name="change_pin_title">पिन बदलें</string>
+    <string name="change_pin_hint">पिन बदलने के लिए अपना मौजूदा पिन पुष्टि करें</string>
+    <string name="current_pin_label">मौजूदा पिन</string>
+    <string name="new_pin_label">नया पिन</string>
+    <string name="about_email_app_missing">कोई ईमेल ऐप उपलब्ध नहीं है</string>
+    <string name="vault_show_password">पासवर्ड दिखाएँ</string>
+    <string name="vault_hide_password">पासवर्ड छिपाएँ</string>
+    <string name="vault_copy_password">पासवर्ड अस्थायी रूप से कॉपी करें</string>
+    <string name="will_edit">वसीयत संपादित करें</string>
+    <string name="will_search">वसीयतें खोजें</string>
+    <string name="will_no_matches">कोई मेल खाती वसीयत नहीं</string>
+    <string name="will_legal_title">कानूनी सूचना</string>
+    <string name="will_confirm_save">समझ गया, वसीयत सहेजें</string>
+    <string name="will_save_draft">मसौदे के रूप में सहेजें</string>
+    <string name="will_title_field">वसीयत का शीर्षक</string>
+    <string name="will_body_field">वसीयत का पाठ</string>
+    <string name="will_save_error">वसीयत खोली या सहेजी नहीं जा सकी। उसे दोबारा खोलें और फिर कोशिश करें।</string>
+    <string name="will_encrypted_body">डिवाइस पर सहेजते समय वसीयत का पाठ एन्क्रिप्ट किया जाता है।</string>
+    <string name="will_save_final">अंतिम वसीयत सहेजें</string>
 </resources>

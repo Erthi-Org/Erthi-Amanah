@@ -7,11 +7,14 @@ import com.erthi.amanah.data.db.dao.WillDao
 import com.erthi.amanah.data.db.entity.WillEntity
 import com.erthi.amanah.data.security.CryptoManager
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import javax.inject.Inject
 
 private const val ENC_PREFIX = "[enc]"
@@ -23,22 +26,49 @@ class WillViewModel @Inject constructor(
 ) : ViewModel() {
 
     val wills: StateFlow<List<WillEntity>> = willDao.getAllWills()
-        .map { list -> list.map { it.withDecryptedContent() } }
+        .map { list -> list.map { will -> runCatching { will.withDecryptedContent() }.getOrElse { will.copy(content = "") } } }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
-    fun saveWill(id: Long = 0, title: String, content: String, isDraft: Boolean = true) {
+    internal suspend fun openForEditing(id: Long): WillEntity = withContext(Dispatchers.IO) {
+        checkNotNull(willDao.getWillById(id)).withDecryptedContent()
+    }
+
+    internal fun saveWill(
+        original: WillEntity?,
+        title: String,
+        content: String,
+        isDraft: Boolean,
+        onSaved: () -> Unit,
+        onFailure: () -> Unit,
+    ) {
         viewModelScope.launch {
-            val encData = cryptoManager.encrypt(content.toByteArray(Charsets.UTF_8))
-            val encContent = ENC_PREFIX + Base64.encodeToString(encData.toByteArray(), Base64.NO_WRAP)
-            willDao.insertWill(
-                WillEntity(
-                    id = id,
-                    title = title.ifBlank { "وصيتي" },
-                    content = encContent,
-                    isDraft = isDraft,
-                    updatedAt = System.currentTimeMillis(),
-                )
-            )
+            try {
+                withContext(Dispatchers.IO) {
+                    val encData = cryptoManager.encrypt(content.toByteArray(Charsets.UTF_8))
+                    val ciphertext = ENC_PREFIX + Base64.encodeToString(encData.toByteArray(), Base64.NO_WRAP)
+                    val now = System.currentTimeMillis()
+                    if (original == null) {
+                        willDao.insertWill(
+                            WillEntity(
+                                title = title, content = ciphertext, isDraft = isDraft,
+                                legalDisclaimer = !isDraft, createdAt = now, updatedAt = now,
+                            )
+                        )
+                    } else {
+                        val updatedRows = willDao.updateWillText(
+                            original.id, original.updatedAt, title, ciphertext, isDraft,
+                            original.legalDisclaimer || !isDraft, now,
+                        )
+                        check(updatedRows == 1) { "The will changed while it was open" }
+                    }
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                onFailure()
+                return@launch
+            }
+            onSaved()
         }
     }
 
@@ -48,12 +78,8 @@ class WillViewModel @Inject constructor(
 
     private fun WillEntity.withDecryptedContent(): WillEntity {
         if (!content.startsWith(ENC_PREFIX)) return this
-        return try {
-            val encBytes = Base64.decode(content.removePrefix(ENC_PREFIX), Base64.NO_WRAP)
-            val plaintext = cryptoManager.decrypt(CryptoManager.EncryptedData.fromByteArray(encBytes))
-            copy(content = String(plaintext, Charsets.UTF_8))
-        } catch (_: Exception) {
-            this
-        }
+        val encBytes = Base64.decode(content.removePrefix(ENC_PREFIX), Base64.NO_WRAP)
+        val plaintext = cryptoManager.decrypt(CryptoManager.EncryptedData.fromByteArray(encBytes))
+        return copy(content = plaintext.toString(Charsets.UTF_8))
     }
 }

@@ -40,6 +40,10 @@ class ApplicationFlowTest {
         clickText(R.string.nav_vault)
         compose.onNodeWithText("خزنة كلمات المرور").assertIsDisplayed()
         assertScreenCaptureBlocked()
+        capture("12-vault-ar")
+        clickBack()
+        waitForText(R.string.nav_home)
+        verifyWillDraftEditingAndSearch()
         clickBack()
         waitForText(R.string.nav_home)
         assertScreenCaptureBlocked()
@@ -123,6 +127,41 @@ class ApplicationFlowTest {
         compose.waitUntil(12_000) {
             compose.activity.resources.configuration.locales[0].language == tag
         }
+    }
+
+    private fun verifyWillDraftEditingAndSearch() {
+        clickText(R.string.nav_will)
+        val list = compose.onNodeWithTag("will-list")
+        list.assertExists()
+        capture("13-wills-ar")
+        list.performScrollToNode(hasText(text(R.string.will_write)))
+        clickText(R.string.will_write)
+        waitForTag("will-title")
+        capture("14-create-will-ar")
+        compose.onNodeWithTag("will-title").performTextInput("Synthetic draft 01")
+        compose.onNodeWithTag("will-body").performTextInput("Synthetic will text for testing")
+        compose.onNodeWithContentDescription(text(R.string.will_save_draft)).performClick()
+        waitForTag("will-list")
+        compose.waitUntil(12_000) {
+            runCatching { list.performScrollToNode(hasContentDescription(text(R.string.will_edit))) }.isSuccess
+        }
+        compose.onNodeWithContentDescription(text(R.string.will_edit)).performClick()
+        compose.waitUntil(12_000) {
+            compose.onAllNodes(hasTestTag("will-title") and hasText("Synthetic draft 01"))
+                .fetchSemanticsNodes().isNotEmpty()
+        }
+        capture("15-edit-will-ar")
+        compose.onNodeWithTag("will-title").performTextReplacement("Synthetic edited draft")
+        compose.onNodeWithContentDescription(text(R.string.will_save_draft)).performClick()
+        waitForTag("will-list")
+        list.performScrollToNode(hasTestTag("will-search"))
+        compose.onNodeWithTag("will-search").performTextInput("edited draft")
+        list.performScrollToNode(hasText("Synthetic edited draft"))
+        compose.onNodeWithText("Synthetic edited draft").assertIsDisplayed()
+        list.performScrollToNode(hasTestTag("will-search"))
+        compose.onNodeWithTag("will-search").performTextReplacement("Synthetic draft 01")
+        list.performScrollToNode(hasText(text(R.string.will_no_matches)))
+        compose.onNodeWithText(text(R.string.will_no_matches)).assertIsDisplayed()
     }
 
     private fun capture(name: String) {

@@ -12,12 +12,15 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
+import com.erthi.amanah.R
 import com.erthi.amanah.data.db.entity.WillEntity
 import com.erthi.amanah.ui.components.ErthiTopBar
 import com.erthi.amanah.ui.theme.*
@@ -29,7 +32,8 @@ import java.util.Locale
 @Composable
 fun WillScreen(
     onBack: () -> Unit,
-    onEditWill: () -> Unit,
+    onCreateWill: () -> Unit,
+    onEditWill: (Long) -> Unit,
     onWillAccess: () -> Unit = {},
     onAudioWill: () -> Unit = {},
     onVideoWill: () -> Unit = {},
@@ -37,13 +41,18 @@ fun WillScreen(
     viewModel: WillViewModel = hiltViewModel(),
 ) {
     val wills by viewModel.wills.collectAsState()
+    var query by remember { mutableStateOf("") }
+    val displayedWills = remember(wills, query) {
+        val term = query.trim()
+        wills.filter { it.title.contains(term, ignoreCase = true) || it.content.contains(term, ignoreCase = true) }
+    }
 
     Scaffold(
-        topBar = { ErthiTopBar(title = "الوصية", onBack = onBack) },
+        topBar = { ErthiTopBar(title = stringResource(R.string.will_title), onBack = onBack) },
         containerColor = NavyDeep,
     ) { padding ->
         LazyColumn(
-            modifier = Modifier.fillMaxSize().padding(padding).padding(16.dp),
+            modifier = Modifier.fillMaxSize().padding(padding).padding(16.dp).testTag("will-list"),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             item {
@@ -56,7 +65,7 @@ fun WillScreen(
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
                         OrnamentalIcon(Icons.Default.HistoryEdu, contentDescription = null, tint = GoldAccent, modifier = Modifier.size(48.dp))
                         Spacer(Modifier.height(6.dp))
-                        Text("اكتب وصيتك وعيّن آلية الوصول إليها", style = MaterialTheme.typography.bodyMedium, color = TextSecondary)
+                        Text(stringResource(R.string.will_subtitle), style = MaterialTheme.typography.bodyMedium, color = TextSecondary)
                     }
                 }
             }
@@ -64,10 +73,10 @@ fun WillScreen(
             item {
                 Text("إجراءات الوصية", fontSize = 16.sp, fontWeight = FontWeight.Bold, color = SilverBlue, modifier = Modifier.padding(bottom = 4.dp))
             }
-            item { WillOptionItem(icon = Icons.Default.Edit, label = "كتابة وصية جديدة", onClick = onEditWill) }
-            item { WillOptionItem(icon = Icons.Default.Mic, label = "تسجيل وصية صوتية", onClick = onAudioWill) }
-            item { WillOptionItem(icon = Icons.Default.Videocam, label = "تسجيل وصية مصورة", onClick = onVideoWill) }
-            item { WillOptionItem(icon = Icons.Default.Key, label = "إعدادات الوصول", onClick = onWillAccess) }
+            item { WillOptionItem(icon = Icons.Default.Edit, label = stringResource(R.string.will_write), onClick = onCreateWill) }
+            item { WillOptionItem(icon = Icons.Default.Mic, label = stringResource(R.string.will_audio), onClick = onAudioWill) }
+            item { WillOptionItem(icon = Icons.Default.Videocam, label = stringResource(R.string.will_video), onClick = onVideoWill) }
+            item { WillOptionItem(icon = Icons.Default.Key, label = stringResource(R.string.will_access), onClick = onWillAccess) }
             item {
                 Card(
                     colors = CardDefaults.cardColors(containerColor = androidx.compose.ui.graphics.Color(0xFF1A1200)),
@@ -77,7 +86,7 @@ fun WillScreen(
                         OrnamentalIcon(Icons.Default.Info, contentDescription = null, tint = GoldAccent, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(8.dp))
                         Text(
-                            "تنبيه: الوصية المكتوبة هنا هي توثيق شخصي. مدى إلزاميتها القانونية يعتمد على تشريعات بلدك.",
+                            stringResource(R.string.will_legal_notice),
                             style = MaterialTheme.typography.bodySmall,
                             color = GoldAccent,
                         )
@@ -87,10 +96,24 @@ fun WillScreen(
             if (wills.isNotEmpty()) {
                 item {
                     Spacer(Modifier.height(8.dp))
-                    Text("الوصايا المحفوظة (${wills.size})", fontSize = 16.sp, fontWeight = FontWeight.Bold, color = SilverBlue, modifier = Modifier.padding(bottom = 4.dp))
+                    OutlinedTextField(
+                        value = query,
+                        onValueChange = { query = it },
+                        label = { Text(stringResource(R.string.will_search)) },
+                        modifier = Modifier.fillMaxWidth().testTag("will-search"),
+                        singleLine = true,
+                    )
                 }
-                items(wills, key = { it.id }) { will ->
-                    WillCard(will = will, onDelete = { viewModel.deleteWill(will) }, onPlayVideo = onPlayVideo)
+                if (displayedWills.isEmpty()) {
+                    item { Text(stringResource(R.string.will_no_matches), color = TextSecondary) }
+                }
+                items(displayedWills, key = { it.id }) { will ->
+                    WillCard(
+                        will = will,
+                        onEdit = { onEditWill(will.id) },
+                        onDelete = { viewModel.deleteWill(will) },
+                        onPlayVideo = onPlayVideo,
+                    )
                 }
             }
             item { Spacer(Modifier.height(24.dp)) }
@@ -99,7 +122,7 @@ fun WillScreen(
 }
 
 @Composable
-private fun WillCard(will: WillEntity, onDelete: () -> Unit, onPlayVideo: ((String) -> Unit)? = null) {
+private fun WillCard(will: WillEntity, onEdit: () -> Unit, onDelete: () -> Unit, onPlayVideo: ((String) -> Unit)? = null) {
     val dateStr = remember(will.updatedAt) {
         SimpleDateFormat("dd/MM/yyyy", Locale.getDefault()).format(Date(will.updatedAt))
     }
@@ -135,6 +158,9 @@ private fun WillCard(will: WillEntity, onDelete: () -> Unit, onPlayVideo: ((Stri
                         }
                     }
                 }
+            }
+            IconButton(onClick = onEdit) {
+                OrnamentalIcon(Icons.Default.Edit, stringResource(R.string.will_edit), tint = SilverBlue)
             }
             if (will.videoPath != null && onPlayVideo != null) {
                 IconButton(onClick = { onPlayVideo(will.videoPath!!) }) {

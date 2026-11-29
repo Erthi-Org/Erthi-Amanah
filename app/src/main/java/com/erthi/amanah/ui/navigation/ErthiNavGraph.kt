@@ -112,7 +112,8 @@ private fun UnlockedNavGraph(
         composable(Screen.Will.route) {
             WillScreen(
                 onBack = { navController.popBackStack() },
-                onEditWill = { navController.navigate(Screen.WillEditor.route) },
+                onCreateWill = { navController.navigate(Screen.WillEditor.route) },
+                onEditWill = { id -> navController.navigate("${Screen.WillEditor.route}/$id") },
                 onWillAccess = { navController.navigate(Screen.WillAccess.route) },
                 onAudioWill = { navController.navigate(Screen.AudioWill.route) },
                 onVideoWill = { navController.navigate(Screen.VideoWill.route) },
@@ -126,6 +127,16 @@ private fun UnlockedNavGraph(
         composable(Screen.WillEditor.route) {
             WillEditorScreen(
                 onBack = { navController.popBackStack() }
+            )
+        }
+
+        composable(
+            route = "${Screen.WillEditor.route}/{id}",
+            arguments = listOf(navArgument("id") { type = NavType.LongType }),
+        ) { entry ->
+            WillEditorScreen(
+                onBack = { navController.popBackStack() },
+                willId = requireNotNull(entry.arguments).getLong("id"),
             )
         }
 

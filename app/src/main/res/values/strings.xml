@@ -41,6 +41,18 @@
     <string name="will_access">إعدادات الوصول</string>
     <string name="will_legal_notice">تنبيه: الوصية المكتوبة هنا هي توثيق شخصي. مدى إلزاميتها القانونية يعتمد على تشريعات بلدك وشروط الإشهاد الرسمي. استشر محامياً للتأكد من صحتها القانونية.</string>
 
+    <string name="will_edit">تعديل الوصية</string>
+    <string name="will_search">البحث في الوصايا</string>
+    <string name="will_no_matches">لا توجد وصايا مطابقة</string>
+    <string name="will_legal_title">تنبيه قانوني</string>
+    <string name="will_confirm_save">فهمت، احفظ الوصية</string>
+    <string name="will_save_draft">حفظ كمسودة</string>
+    <string name="will_title_field">عنوان الوصية</string>
+    <string name="will_body_field">نص الوصية</string>
+    <string name="will_save_error">تعذّر فتح الوصية أو حفظها. أعد فتحها وحاول مجددًا.</string>
+    <string name="will_encrypted_body">يُشفَّر نص الوصية عند حفظه على جهازك.</string>
+    <string name="will_save_final">حفظ الوصية نهائيًا</string>
+
     <!-- Finance -->
     <string name="finance_title">الأموال</string>
     <string name="finance_subtitle">الحسابات البنكية والأرصدة</string>

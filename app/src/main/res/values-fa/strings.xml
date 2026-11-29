@@ -167,4 +167,23 @@
 
     <!-- Quran attribution -->
     <string name="quran_attribution">سوره بقره، آیه ۱۸۰ (گزیده)</string>
+    <string name="change_pin_title">تغییر رمز ورود</string>
+    <string name="change_pin_hint">برای تغییر، رمز ورود فعلی را تأیید کنید</string>
+    <string name="current_pin_label">رمز ورود فعلی</string>
+    <string name="new_pin_label">رمز ورود جدید</string>
+    <string name="about_email_app_missing">برنامهٔ ایمیل در دسترس نیست</string>
+    <string name="vault_show_password">نمایش گذرواژه</string>
+    <string name="vault_hide_password">پنهان کردن گذرواژه</string>
+    <string name="vault_copy_password">کپی موقت گذرواژه</string>
+    <string name="will_edit">ویرایش وصیت‌نامه</string>
+    <string name="will_search">جست‌وجوی وصیت‌نامه‌ها</string>
+    <string name="will_no_matches">وصیت‌نامهٔ مطابقی یافت نشد</string>
+    <string name="will_legal_title">اطلاعیهٔ حقوقی</string>
+    <string name="will_confirm_save">متوجه شدم، وصیت‌نامه ذخیره شود</string>
+    <string name="will_save_draft">ذخیره به‌عنوان پیش‌نویس</string>
+    <string name="will_title_field">عنوان وصیت‌نامه</string>
+    <string name="will_body_field">متن وصیت‌نامه</string>
+    <string name="will_save_error">باز کردن یا ذخیرهٔ وصیت‌نامه ممکن نبود. دوباره آن را باز کنید و تلاش کنید.</string>
+    <string name="will_encrypted_body">متن وصیت‌نامه هنگام ذخیره روی دستگاه رمزگذاری می‌شود.</string>
+    <string name="will_save_final">ذخیرهٔ وصیت‌نامهٔ نهایی</string>
 </resources>

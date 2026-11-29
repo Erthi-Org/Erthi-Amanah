@@ -167,4 +167,23 @@
 
     <!-- Quran attribution -->
     <string name="quran_attribution">Al-Baqarah 2:180 (petikan)</string>
+    <string name="change_pin_title">Tukar PIN</string>
+    <string name="change_pin_hint">Sahkan PIN semasa untuk menukarnya</string>
+    <string name="current_pin_label">PIN semasa</string>
+    <string name="new_pin_label">PIN baharu</string>
+    <string name="about_email_app_missing">Tiada aplikasi e-mel tersedia</string>
+    <string name="vault_show_password">Tunjukkan kata laluan</string>
+    <string name="vault_hide_password">Sembunyikan kata laluan</string>
+    <string name="vault_copy_password">Salin kata laluan sementara</string>
+    <string name="will_edit">Sunting wasiat</string>
+    <string name="will_search">Cari wasiat</string>
+    <string name="will_no_matches">Tiada wasiat yang sepadan</string>
+    <string name="will_legal_title">Notis undang-undang</string>
+    <string name="will_confirm_save">Saya faham, simpan wasiat</string>
+    <string name="will_save_draft">Simpan sebagai draf</string>
+    <string name="will_title_field">Tajuk wasiat</string>
+    <string name="will_body_field">Teks wasiat</string>
+    <string name="will_save_error">Wasiat tidak dapat dibuka atau disimpan. Buka semula dan cuba lagi.</string>
+    <string name="will_encrypted_body">Teks wasiat disulitkan semasa disimpan pada peranti anda.</string>
+    <string name="will_save_final">Simpan wasiat muktamad</string>
 </resources>

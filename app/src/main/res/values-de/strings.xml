@@ -167,4 +167,23 @@
 
     <!-- Quran attribution -->
     <string name="quran_attribution">Al-Baqara 2:180 (Auszug)</string>
+    <string name="change_pin_title">PIN ändern</string>
+    <string name="change_pin_hint">Aktuelle PIN zur Änderung bestätigen</string>
+    <string name="current_pin_label">Aktuelle PIN</string>
+    <string name="new_pin_label">Neue PIN</string>
+    <string name="about_email_app_missing">Keine E-Mail-App verfügbar</string>
+    <string name="vault_show_password">Passwort anzeigen</string>
+    <string name="vault_hide_password">Passwort verbergen</string>
+    <string name="vault_copy_password">Passwort vorübergehend kopieren</string>
+    <string name="will_edit">Testament bearbeiten</string>
+    <string name="will_search">Testamente durchsuchen</string>
+    <string name="will_no_matches">Keine passenden Testamente</string>
+    <string name="will_legal_title">Rechtlicher Hinweis</string>
+    <string name="will_confirm_save">Verstanden, Testament speichern</string>
+    <string name="will_save_draft">Als Entwurf speichern</string>
+    <string name="will_title_field">Titel des Testaments</string>
+    <string name="will_body_field">Testamentstext</string>
+    <string name="will_save_error">Das Testament konnte nicht geöffnet oder gespeichert werden. Öffne es erneut und versuche es noch einmal.</string>
+    <string name="will_encrypted_body">Beim Speichern wird der Testamentstext auf deinem Gerät verschlüsselt.</string>
+    <string name="will_save_final">Testament endgültig speichern</string>
 </resources>

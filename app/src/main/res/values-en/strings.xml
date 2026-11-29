@@ -43,6 +43,18 @@
     <string name="will_access">Access Settings</string>
     <string name="will_legal_notice">Note: The will written here is personal documentation. Its legal enforceability depends on your country\'s laws and formal witnessing requirements. Consult a lawyer to ensure legal validity.</string>
 
+    <string name="will_edit">Edit will</string>
+    <string name="will_search">Search wills</string>
+    <string name="will_no_matches">No matching wills</string>
+    <string name="will_legal_title">Legal notice</string>
+    <string name="will_confirm_save">I understand, save will</string>
+    <string name="will_save_draft">Save as draft</string>
+    <string name="will_title_field">Will title</string>
+    <string name="will_body_field">Will text</string>
+    <string name="will_save_error">The will could not be opened or saved. Reopen it and try again.</string>
+    <string name="will_encrypted_body">The will text is encrypted when saved on your device.</string>
+    <string name="will_save_final">Save final will</string>
+
     <!-- Finance -->
     <string name="finance_title">Finance</string>
     <string name="finance_subtitle">Bank accounts and balances</string>
