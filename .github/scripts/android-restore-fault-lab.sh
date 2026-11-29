@@ -5,6 +5,138 @@ package=com.erthi.amanah.debug
 runner="$package.test/androidx.test.runner.AndroidJUnitRunner"
 reports=build/restore-fault-lab
 mkdir -p "$reports"
+instrument() {
+    timeout 100 adb shell am instrument -w -r \
+        -e class com.erthi.amanah.RestoreFaultLabTest \
+        -e labPhase "$1" -e checkpoint "$2" "$runner" | tr -d '\r'
+}
+
+process_cases() {
+    for checkpoint in archive-read attachment-decrypted attachment-staged before-journal after-journal \
+        before-first-move between-moves after-moves before-room inside-room after-room staging-cleanup; do
+        instrument prepare "$checkpoint" > "$reports/$checkpoint.prepare.txt"
+        grep -Fx 'OK (1 test)' "$reports/$checkpoint.prepare.txt"
+        instrument interrupt "$checkpoint" > "$reports/$checkpoint.interrupt.txt" &
+        worker=$!
+        marker=
+        for ((attempt=0; attempt<120; attempt++)); do
+            marker=$(adb shell run-as "$package" cat files/fault-lab-checkpoint 2>/dev/null | tr -d '\r' || true)
+            [[ "$marker" == "$checkpoint "* ]] && break
+            kill -0 "$worker" 2>/dev/null || break
+            sleep 0.25
+        done
+        read -r reached pid <<< "$marker"
+        [[ "$reached" == "$checkpoint" && "$pid" =~ ^[0-9]+$ ]]
+        adb shell pidof "$package" | tr -d '\r' | grep -Fx "$pid"
+        adb shell am force-stop "$package"
+        wait "$worker" || true
+        if adb shell pidof "$package" | tr -d '\r' | grep -Fxq "$pid"; then
+            echo "Target process survived force-stop at $checkpoint" >&2
+            exit 1
+        fi
+        if [[ "$checkpoint" == inside-room ]]; then
+            bash .github/scripts/android-reboot.sh
+        fi
+        instrument verify "$checkpoint" > "$reports/$checkpoint.verify.txt"
+        if ! grep -Fx 'OK (1 test)' "$reports/$checkpoint.verify.txt"; then
+            adb shell logcat -d -t 500 > "$reports/$checkpoint.logcat.txt" || true
+            cat "$reports/$checkpoint.verify.txt"
+            exit 1
+        fi
+        grep -F "RECOVERY_OK $checkpoint " "$reports/$checkpoint.verify.txt" | tee -a "$reports/summary.txt"
+    done
+}
+
+provider_cases() {
+    instrument prepare provider > "$reports/provider.prepare.txt"
+    grep -Fx 'OK (1 test)' "$reports/provider.prepare.txt"
+    test_package="$package.test"
+    receiver="$test_package/com.erthi.amanah.RestoreLabGrantReceiver"
+    adb exec-out run-as "$package" cat files/exports/fault-lab.wasi5bak > "$reports/provider-fixture.temp"
+    adb shell -T "run-as $test_package sh -c 'mkdir -p files && cat > files/archive'" < "$reports/provider-fixture.temp"
+    sha256sum "$reports/provider-fixture.temp" | cut -d ' ' -f1 > "$reports/provider-fixture.sha256"
+    rm "$reports/provider-fixture.temp"
+
+    provider_grant() {
+        adb shell am broadcast --include-stopped-packages -n "$receiver" --es operation "$1" | tr -d '\r' | tee -a "$reports/provider-grants.txt"
+        if ! tail -n 1 "$reports/provider-grants.txt" | grep -Fxq 'Broadcast completed: result=-1'; then
+            adb shell logcat -d -t 500 > "$reports/provider-grants.logcat.txt" || true
+            return 1
+        fi
+    }
+
+    verify_provider() {
+        instrument "$1" provider > "$reports/$1.txt"
+        grep -Fx 'OK (1 test)' "$reports/$1.txt"
+        grep -F "PROVIDER_OK $1" "$reports/$1.txt" | tee -a "$reports/summary.txt"
+    }
+
+    provider_grant grant
+    verify_provider provider-granted
+    verify_provider provider-interrupted-write
+    test "$(adb shell run-as "$test_package" stat -c %s files/partial | tr -d '\r')" = 64
+    provider_grant revoke
+    verify_provider provider-revoked
+    provider_grant grant
+    verify_provider provider-retry
+}
+
+cancellation_cases() {
+    instrument prepare user-cancel > "$reports/user-cancel.prepare.txt"
+    grep -Fx 'OK (1 test)' "$reports/user-cancel.prepare.txt"
+    instrument user-cancel user-cancel > "$reports/user-cancel.txt"
+    grep -Fx 'OK (1 test)' "$reports/user-cancel.txt"
+    grep -F 'CANCELLATION_OK between-moves' "$reports/user-cancel.txt" | tee -a "$reports/summary.txt"
+}
+
+capacity_cases() {
+    # Exercise capacity on the disposable emulator's bounded userdata image last.
+    instrument internal-storage capacity > "$reports/internal-storage.txt"
+    grep -Fx 'OK (1 test)' "$reports/internal-storage.txt"
+    grep -F 'STORAGE_OK ENOSPC' "$reports/internal-storage.txt" | tee -a "$reports/summary.txt"
+}
+
+lockout_cases() {
+    verify_lockout() {
+        instrument "$1" lockout > "$reports/$1.txt"
+        grep -Fx 'OK (1 test)' "$reports/$1.txt"
+        grep -F "LOCKOUT_OK $1 " "$reports/$1.txt" | tee -a "$reports/summary.txt"
+    }
+
+    # Change only the disposable Android guest clock and restore its configuration.
+    automatic_time=$(adb shell settings get global auto_time | tr -d '\r')
+    restore_time() {
+        adb shell cmd alarm set-time "$(date +%s)000"
+        if [[ "$automatic_time" == null ]]; then
+            adb shell settings delete global auto_time
+        else
+            adb shell settings put global auto_time "$automatic_time"
+        fi
+    }
+    trap 'restore_time || true' EXIT
+    adb shell settings put global auto_time 0
+    verify_lockout lockout-prime
+    time_seed=$(adb shell date +%s | tr -d '\r')
+    adb shell am force-stop "$package"
+    adb shell cmd alarm set-time "$(( (time_seed + 3600) * 1000 ))"
+    verify_lockout clock-forward
+    adb shell am force-stop "$package"
+    adb shell cmd alarm set-time "$(( (time_seed - 3600) * 1000 ))"
+    verify_lockout clock-backward
+    restore_time
+    trap - EXIT
+    bash .github/scripts/android-reboot.sh
+    verify_lockout lockout-reboot
+}
+
+if [[ $# -eq 1 ]]; then
+    case "$1" in
+        process|provider|cancellation|capacity|lockout) "${1}_cases" ;;
+        *) exit 2 ;;
+    esac
+    exit
+fi
+
 test -z "$(adb shell pm path "$package" | tr -d '\r')"
 adb install app/build/outputs/apk/debug/app-debug.apk
 adb install -t app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
@@ -14,113 +146,13 @@ adb install -t app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
     sha256sum app/build/outputs/apk/debug/app-debug.apk
 } > "$reports/provenance.txt"
 
-instrument() {
-    timeout 100 adb shell am instrument -w -r \
-        -e class com.erthi.amanah.RestoreFaultLabTest \
-        -e labPhase "$1" -e checkpoint "$2" "$runner" | tr -d '\r'
-}
-
-for checkpoint in archive-read attachment-decrypted attachment-staged before-journal after-journal \
-    before-first-move between-moves after-moves before-room inside-room after-room staging-cleanup; do
-    instrument prepare "$checkpoint" > "$reports/$checkpoint.prepare.txt"
-    grep -Fx 'OK (1 test)' "$reports/$checkpoint.prepare.txt"
-    instrument interrupt "$checkpoint" > "$reports/$checkpoint.interrupt.txt" &
-    worker=$!
-    marker=
-    for ((attempt=0; attempt<120; attempt++)); do
-        marker=$(adb shell run-as "$package" cat files/fault-lab-checkpoint 2>/dev/null | tr -d '\r' || true)
-        [[ "$marker" == "$checkpoint "* ]] && break
-        kill -0 "$worker" 2>/dev/null || break
-        sleep 0.25
-    done
-    read -r reached pid <<< "$marker"
-    [[ "$reached" == "$checkpoint" && "$pid" =~ ^[0-9]+$ ]]
-    adb shell pidof "$package" | tr -d '\r' | grep -Fx "$pid"
-    adb shell am force-stop "$package"
-    wait "$worker" || true
-    if adb shell pidof "$package" | tr -d '\r' | grep -Fxq "$pid"; then
-        echo "Target process survived force-stop at $checkpoint" >&2
-        exit 1
-    fi
-    if [[ "$checkpoint" == inside-room ]]; then
-        bash .github/scripts/android-reboot.sh
-    fi
-    instrument verify "$checkpoint" > "$reports/$checkpoint.verify.txt"
-    if ! grep -Fx 'OK (1 test)' "$reports/$checkpoint.verify.txt"; then
-        adb shell logcat -d -t 500 > "$reports/$checkpoint.logcat.txt" || true
-        cat "$reports/$checkpoint.verify.txt"
-        exit 1
-    fi
-    grep -F "RECOVERY_OK $checkpoint " "$reports/$checkpoint.verify.txt" | tee -a "$reports/summary.txt"
-done
-
-instrument prepare provider > "$reports/provider.prepare.txt"
-grep -Fx 'OK (1 test)' "$reports/provider.prepare.txt"
-test_package="$package.test"
-receiver="$test_package/com.erthi.amanah.RestoreLabGrantReceiver"
-adb exec-out run-as "$package" cat files/exports/fault-lab.wasi5bak > "$reports/provider-fixture.temp"
-adb shell -T "run-as $test_package sh -c 'mkdir -p files && cat > files/archive'" < "$reports/provider-fixture.temp"
-sha256sum "$reports/provider-fixture.temp" | cut -d ' ' -f1 > "$reports/provider-fixture.sha256"
-rm "$reports/provider-fixture.temp"
-
-provider_grant() {
-    adb shell am broadcast -n "$receiver" --es operation "$1" | tr -d '\r' | tee -a "$reports/provider-grants.txt"
-    tail -n 1 "$reports/provider-grants.txt" | grep -Fxq 'Broadcast completed: result=-1'
-}
-
-verify_provider() {
-    instrument "$1" provider > "$reports/$1.txt"
-    grep -Fx 'OK (1 test)' "$reports/$1.txt"
-    grep -F "PROVIDER_OK $1" "$reports/$1.txt" | tee -a "$reports/summary.txt"
-}
-
-provider_grant grant
-verify_provider provider-granted
-verify_provider provider-interrupted-write
-test "$(adb shell run-as "$test_package" stat -c %s files/partial | tr -d '\r')" = 64
-provider_grant revoke
-verify_provider provider-revoked
-provider_grant grant
-verify_provider provider-retry
-
-instrument prepare user-cancel > "$reports/user-cancel.prepare.txt"
-grep -Fx 'OK (1 test)' "$reports/user-cancel.prepare.txt"
-instrument user-cancel user-cancel > "$reports/user-cancel.txt"
-grep -Fx 'OK (1 test)' "$reports/user-cancel.txt"
-grep -F 'CANCELLATION_OK between-moves' "$reports/user-cancel.txt" | tee -a "$reports/summary.txt"
-
-# Exercise capacity on the disposable emulator's bounded userdata image last.
-instrument internal-storage capacity > "$reports/internal-storage.txt"
-grep -Fx 'OK (1 test)' "$reports/internal-storage.txt"
-grep -F 'STORAGE_OK ENOSPC' "$reports/internal-storage.txt" | tee -a "$reports/summary.txt"
-
-verify_lockout() {
-    instrument "$1" lockout > "$reports/$1.txt"
-    grep -Fx 'OK (1 test)' "$reports/$1.txt"
-    grep -F "LOCKOUT_OK $1 " "$reports/$1.txt" | tee -a "$reports/summary.txt"
-}
-
-# Change only the disposable Android guest clock and restore its configuration.
-automatic_time=$(adb shell settings get global auto_time | tr -d '\r')
-restore_time() {
-    adb shell cmd alarm set-time "$(date +%s)000"
-    if [[ "$automatic_time" == null ]]; then
-        adb shell settings delete global auto_time
+failed=0
+for group in process provider cancellation capacity lockout; do
+    if bash "$0" "$group"; then
+        echo "GROUP_OK $group" | tee -a "$reports/groups.txt"
     else
-        adb shell settings put global auto_time "$automatic_time"
+        echo "GROUP_FAILED $group" | tee -a "$reports/groups.txt"
+        failed=1
     fi
-}
-trap 'restore_time || true' EXIT
-adb shell settings put global auto_time 0
-verify_lockout lockout-prime
-time_seed=$(adb shell date +%s | tr -d '\r')
-adb shell am force-stop "$package"
-adb shell cmd alarm set-time "$(( (time_seed + 3600) * 1000 ))"
-verify_lockout clock-forward
-adb shell am force-stop "$package"
-adb shell cmd alarm set-time "$(( (time_seed - 3600) * 1000 ))"
-verify_lockout clock-backward
-restore_time
-trap - EXIT
-bash .github/scripts/android-reboot.sh
-verify_lockout lockout-reboot
+done
+exit "$failed"
