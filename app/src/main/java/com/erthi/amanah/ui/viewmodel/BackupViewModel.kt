@@ -4,6 +4,8 @@ import com.erthi.amanah.data.security.CredentialMinimums
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import android.system.Os
+import android.system.OsConstants
 import android.util.Base64
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -23,7 +25,10 @@ import com.erthi.amanah.data.security.VaultCrypto
 import com.google.android.gms.auth.api.signin.GoogleSignInAccount
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -40,6 +45,7 @@ import java.io.File
 import java.io.FileInputStream
 import java.io.FileOutputStream
 import java.nio.file.Files
+import java.nio.file.LinkOption.NOFOLLOW_LINKS
 import java.security.SecureRandom
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -275,6 +281,8 @@ class BackupViewModel @Inject constructor(
                     }
                 }
                 _state.value = BackupState.Success("✅ تمت الاستعادة بنجاح")
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: IllegalArgumentException) {
                 _state.value = BackupState.Error("❌ ${e.message}")
             } catch (_: Exception) {
@@ -309,6 +317,8 @@ class BackupViewModel @Inject constructor(
                     }
                 }
                 _state.value = BackupState.Success("✅ تمت الاستعادة المحمولة بنجاح")
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: IllegalArgumentException) {
                 _state.value = BackupState.Error("❌ ${e.message}")
             } catch (e: Exception) {
@@ -345,6 +355,8 @@ class BackupViewModel @Inject constructor(
                     }
                 }
                 _driveState.value = DriveState.Success("✅ تمت الاستعادة من Google Drive بنجاح")
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: IllegalArgumentException) {
                 _driveState.value = DriveState.Error("❌ ${e.message}")
             } catch (e: Exception) {
@@ -650,10 +662,10 @@ class BackupViewModel @Inject constructor(
         val metaCt = ByteArray(metaCtLen); din.readFully(metaCt)
         val metaBytes = crypto.decrypt(CryptoManager.EncryptedData(metaIv, metaCt))
         val metaJson = JSONObject(String(metaBytes, Charsets.UTF_8))
-        val stagingDir = Files.createTempDirectory(context.filesDir.toPath(), "restore_staging_").toFile()
+        val sessionId = RestoreFiles.ROLLBACK_SESSION_PREFIX + UUID.randomUUID()
+        val stagingDir = Files.createDirectory(File(context.filesDir, "restore_staging_$sessionId").toPath()).toFile()
         val stagedFiles = mutableListOf<StagedFile>()
-        // Once restoreAllStagedWithJournal is called, the Room journal owns the staging dir.
-        // The caller must not delete it — the recovery worker will clean up after verified moves.
+        // After handing off staging, the transaction or recovery worker owns cleanup.
         var journalOwned = false
         try {
             val fileCount = din.readInt()
@@ -673,12 +685,9 @@ class BackupViewModel @Inject constructor(
             }
             require(din.read() == -1) { "Trailing archive data" }
             buildStagedFilesFromStreamingMetadata(metaJson, stagedByFileId, stagedFiles)
-            journalOwned = true  // DB commit may happen inside; staging dir is now journal's
-            restoreAllStagedWithJournal(metaJson, stagingDir, stagedFiles, reEncrypt = false)
+            journalOwned = true
+            restoreAllStagedWithJournal(metaJson, sessionId, stagingDir, stagedFiles, reEncrypt = false)
         } catch (e: Exception) {
-            // Safe to delete only if the journal was never committed (pre-commit failure).
-            // restoreAllStagedWithJournal already deleted staging on pre-commit failures.
-            // On post-commit failures, staging must survive for the recovery worker.
             if (!journalOwned) stagingDir.deleteRecursively()
             throw e
         }
@@ -710,7 +719,8 @@ class BackupViewModel @Inject constructor(
         catch (_: Exception) { throw IllegalArgumentException("كلمة المرور خاطئة أو الملف تالف") }
         val metaJson = JSONObject(String(metaBytes, Charsets.UTF_8))
         val declaredPlaintext = metaJson.optBoolean("portableDocumentsPlaintext", false)
-        val stagingDir = Files.createTempDirectory(context.filesDir.toPath(), "restore_staging_").toFile()
+        val sessionId = RestoreFiles.ROLLBACK_SESSION_PREFIX + UUID.randomUUID()
+        val stagingDir = Files.createDirectory(File(context.filesDir, "restore_staging_$sessionId").toPath()).toFile()
         val stagedFiles = mutableListOf<StagedFile>()
         var journalOwned = false
         try {
@@ -736,7 +746,7 @@ class BackupViewModel @Inject constructor(
             require(din.read() == -1) { "Trailing archive data" }
             buildStagedFilesFromStreamingMetadata(metaJson, stagedByFileId, stagedFiles)
             journalOwned = true
-            restoreAllStagedWithJournal(metaJson, stagingDir, stagedFiles, reEncrypt = true)
+            restoreAllStagedWithJournal(metaJson, sessionId, stagingDir, stagedFiles, reEncrypt = true)
         } catch (e: Exception) {
             if (!journalOwned) stagingDir.deleteRecursively()
             throw e
@@ -870,66 +880,100 @@ class BackupViewModel @Inject constructor(
 
     private suspend fun restoreAllStagedWithJournal(
         metaJson: JSONObject,
+        sessionId: String,
         stagingDir: File,
         stagedFiles: List<StagedFile>,
         reEncrypt: Boolean,
     ) {
-        val sessionId = UUID.randomUUID().toString()
-        var committed = false
+        var journalOwnsStaging = false
         try {
             RestoreFiles.mutex.withLock {
                 check(restoreJournalDao.getPendingJournal() == null) { "An earlier restore is pending" }
                 val filesDir = context.filesDir.canonicalFile
                 val allowedDirectories = setOf("documents", "audio_wills", "video_wills")
                     .map { File(filesDir, it) }.toSet()
-                val entries = stagedFiles.map { sf ->
-                    val dest = sf.final.canonicalFile
-                    require(dest.name == sf.final.name && dest.parentFile in allowedDirectories) {
+                val entries = stagedFiles.mapIndexed { index, sf ->
+                    val requested = sf.final.canonicalFile
+                    require(requested.name == sf.final.name && requested.parentFile in allowedDirectories) {
                         "Invalid restore destination"
                     }
-                    require(sf.staged.isFile) { "Missing staged restore file" }
-                    // Stage data durably before transferring ownership to the Room journal.
+                    val dest = RestoreFiles.rollbackDestination(requested, sessionId, index)
+                    require(sf.staged.isFile && sf.staged.canonicalFile.parentFile == stagingDir.canonicalFile) {
+                        "Missing or invalid staged restore file"
+                    }
+                    check(!Files.exists(dest.toPath(), NOFOLLOW_LINKS)) { "Restore destination already exists" }
                     java.io.RandomAccessFile(sf.staged, "rw").use { it.fd.sync() }
                     RestoreFiles.Entry(sf.staged, dest, sf.staged.length(), RestoreFiles.sha256(sf.staged))
                 }
-                require(entries.map { it.destination }.toSet().size == entries.size) {
-                    "Duplicate restore destinations"
-                }
+                val destinations = stagedFiles.map { it.final.absolutePath }
+                require(destinations.toSet().size == entries.size &&
+                    entries.map { it.staged }.toSet().size == entries.size
+                ) { "Duplicate restore attachment" }
+                val restoredPaths = destinations.zip(entries.map { it.destination.absolutePath }).toMap()
                 val journalJson = JSONArray(entries.map { it.toJson() }).toString()
-                withContext(NonCancellable) {
-                    db.withTransaction {
-                        willDao.deleteAllWills()
-                        debtDao.deleteAll()
-                        assetDao.deleteAll()
-                        entrustedDao.deleteAll()
-                        beneficiaryDao.deleteAll()
-                        digitalAccountDao.deleteAll()
-                        documentDao.deleteAll()
-                        vaultItemDao.deleteAll()
-                        val willsArr = metaJson.getJSONArray("wills")
-                        val docsArr = metaJson.getJSONArray("documents")
-                        restoreWillsFromStaged(
-                            willsArr, reEncrypt, metaJson.optBoolean("portableWillContentPlaintext", false),
-                        )
-                        restoreDebts(metaJson, reEncrypt)
-                        restoreAssets(metaJson, reEncrypt)
-                        restoreEntrusted(metaJson, reEncrypt)
-                        restoreBeneficiaries(metaJson, reEncrypt)
-                        restoreDigitalAccounts(metaJson, reEncrypt)
-                        restoreDocumentsFromStaged(docsArr, stagedFiles)
-                        restoreVaultItems(metaJson, reEncrypt)
+                try {
+                    withContext(NonCancellable) {
+                        journalOwnsStaging = true
                         restoreJournalDao.insertJournal(
                             RestoreJournalEntity(sessionId, journalJson, stagingDir.absolutePath)
                         )
                     }
-                    committed = true
+                    for (entry in entries) {
+                        currentCoroutineContext().ensureActive()
+                        RestoreFiles.moveNewAttachment(entry)
+                    }
+                    // Publish under fresh names and sync directory entries before Room can reference them.
+                    val directories = entries.mapNotNull { it.destination.parentFile }.toSet()
+                    for (directory in directories + filesDir) {
+                        val fd = Os.open(directory.absolutePath, OsConstants.O_RDONLY or OsConstants.O_DIRECTORY, 0)
+                        try {
+                            Os.fsync(fd)
+                        } finally {
+                            Os.close(fd)
+                        }
+                    }
+                    currentCoroutineContext().ensureActive()
+                    withContext(NonCancellable) {
+                        db.withTransaction {
+                            willDao.deleteAllWills()
+                            debtDao.deleteAll()
+                            assetDao.deleteAll()
+                            entrustedDao.deleteAll()
+                            beneficiaryDao.deleteAll()
+                            digitalAccountDao.deleteAll()
+                            documentDao.deleteAll()
+                            vaultItemDao.deleteAll()
+                            restoreWillsFromStaged(
+                                metaJson.getJSONArray("wills"), reEncrypt,
+                                metaJson.optBoolean("portableWillContentPlaintext", false), restoredPaths,
+                            )
+                            restoreDebts(metaJson, reEncrypt)
+                            restoreAssets(metaJson, reEncrypt)
+                            restoreEntrusted(metaJson, reEncrypt)
+                            restoreBeneficiaries(metaJson, reEncrypt)
+                            restoreDigitalAccounts(metaJson, reEncrypt)
+                            restoreDocumentsFromStaged(metaJson.getJSONArray("documents"), restoredPaths)
+                            restoreVaultItems(metaJson, reEncrypt)
+                            restoreJournalDao.deleteJournal(sessionId)
+                        }
+                        journalOwnsStaging = false
+                    }
+                } catch (e: Exception) {
+                    withContext(NonCancellable) {
+                        // The journal row and the original data survive together if Room rolled back.
+                        runCatching {
+                            if (restoreJournalDao.getPendingJournal()?.sessionId == sessionId) {
+                                RestoreFiles.rollBackUncommitted(filesDir, sessionId, entries)
+                                restoreJournalDao.deleteJournal(sessionId)
+                            }
+                            journalOwnsStaging = false
+                        }.exceptionOrNull()?.let(e::addSuppressed)
+                    }
+                    throw e
                 }
-                entries.forEach(RestoreFiles::publish)
-                restoreJournalDao.deleteJournal(sessionId)
-                stagingDir.deleteRecursively()
             }
         } finally {
-            if (!committed) stagingDir.deleteRecursively()
+            if (!journalOwnsStaging) stagingDir.deleteRecursively()
         }
     }
 
@@ -944,7 +988,8 @@ class BackupViewModel @Inject constructor(
         val requiredKeys = listOf("wills", "debts", "assets", "entrusted",
             "beneficiaries", "digitalAccounts", "documents", "vaultItems")
         for (key in requiredKeys) require(root.has(key)) { "بيانات ناقصة: $key" }
-        val stagingDir = Files.createTempDirectory(context.filesDir.toPath(), "restore_staging_").toFile()
+        val sessionId = RestoreFiles.ROLLBACK_SESSION_PREFIX + UUID.randomUUID()
+        val stagingDir = Files.createDirectory(File(context.filesDir, "restore_staging_$sessionId").toPath()).toFile()
         val stagedFiles = mutableListOf<StagedFile>()
         var journalOwned = false
         try {
@@ -957,7 +1002,7 @@ class BackupViewModel @Inject constructor(
                 stageDocumentFile(docsArr.getJSONObject(i), i, stagingDir, stagedFiles)
             }
             journalOwned = true
-            restoreAllStagedWithJournal(root, stagingDir, stagedFiles, reEncrypt)
+            restoreAllStagedWithJournal(root, sessionId, stagingDir, stagedFiles, reEncrypt)
         } catch (e: Exception) {
             if (!journalOwned) stagingDir.deleteRecursively()
             throw e
@@ -1018,7 +1063,7 @@ class BackupViewModel @Inject constructor(
     // ── Restore DB rows ───────────────────────────────────────────────────
 
     private suspend fun restoreWillsFromStaged(
-        arr: JSONArray, reEncrypt: Boolean, declaredPlaintext: Boolean,
+        arr: JSONArray, reEncrypt: Boolean, declaredPlaintext: Boolean, restoredPaths: Map<String, String>,
     ) {
         val audioDir = File(context.filesDir, "audio_wills")
         val videoDir = File(context.filesDir, "video_wills")
@@ -1064,7 +1109,8 @@ class BackupViewModel @Inject constructor(
             }
             willDao.insertWill(WillEntity(
                 title = w.getString("title"), content = content,
-                audioPath = restoredAudioPath, videoPath = restoredVideoPath,
+                audioPath = restoredAudioPath?.let(restoredPaths::getValue),
+                videoPath = restoredVideoPath?.let(restoredPaths::getValue),
                 isDraft = w.optBoolean("isDraft", true),
                 legalDisclaimer = w.optBoolean("legalDisclaimer", false),
                 createdAt = w.optLong("createdAt", System.currentTimeMillis()),
@@ -1073,7 +1119,7 @@ class BackupViewModel @Inject constructor(
         }
     }
 
-    private suspend fun restoreDocumentsFromStaged(arr: JSONArray, staged: List<StagedFile>) {
+    private suspend fun restoreDocumentsFromStaged(arr: JSONArray, restoredPaths: Map<String, String>) {
         val finalDir = File(context.filesDir, "documents")
         for (i in 0 until arr.length()) {
             val doc = arr.getJSONObject(i)
@@ -1082,8 +1128,8 @@ class BackupViewModel @Inject constructor(
             val fileName = doc.optString("fileName", "")
             val legacyFilePath = doc.optString("filePath", "")
             val restoredFilePath = when {
-                fileId.isNotEmpty() && fileName.isNotEmpty() -> File(finalDir, fileName).absolutePath
-                fileName.isNotEmpty() && fileDataB64.isNotEmpty() -> File(finalDir, fileName).absolutePath
+                fileId.isNotEmpty() && fileName.isNotEmpty() -> restoredPaths.getValue(File(finalDir, fileName).absolutePath)
+                fileName.isNotEmpty() && fileDataB64.isNotEmpty() -> restoredPaths.getValue(File(finalDir, fileName).absolutePath)
                 legacyFilePath.isNotEmpty() -> File(legacyFilePath).canonicalFile.let { existing ->
                     require(existing.parentFile == finalDir.canonicalFile && existing.isFile) {
                         "Missing or invalid legacy attachment"

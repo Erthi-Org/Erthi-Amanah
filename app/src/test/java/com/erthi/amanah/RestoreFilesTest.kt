@@ -6,6 +6,7 @@ import org.junit.Assert.*
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
+import java.io.File
 import java.io.IOException
 
 class RestoreFilesTest {
@@ -54,5 +55,46 @@ class RestoreFilesTest {
         assertEquals("good", destination.readText())
         assertTrue(staged.delete())
         assertThrows(IOException::class.java) { RestoreFiles.publish(entry) }
+    }
+
+    @Test
+    fun interruptedPublicationRollsBackOnlyTheNewFilesAndCanReplay() {
+        val root = folder.root.canonicalFile
+        val documents = folder.newFolder("documents")
+        val original = File(documents, "original.wasi_doc").apply { writeText("original") }
+        val session = "rollback-00000000-0000-0000-0000-000000000001"
+        val entries = List(2) { index ->
+            val staged = folder.newFile().apply { writeText("incoming $index") }
+            val destination = RestoreFiles.rollbackDestination(original, session, index)
+            RestoreFiles.Entry(staged, destination, staged.length(), RestoreFiles.sha256(staged))
+        }
+
+        RestoreFiles.moveNewAttachment(entries.first())
+        assertEquals("incoming 0", entries.first().destination.readText())
+        repeat(2) { RestoreFiles.rollBackUncommitted(root, session, entries) }
+
+        assertEquals("original", original.readText())
+        assertFalse(entries.first().destination.exists())
+        assertTrue(entries.last().staged.isFile)
+    }
+
+    @Test
+    fun rollbackValidatesEveryDestinationBeforeDeletingAny() {
+        val root = folder.root.canonicalFile
+        val documents = folder.newFolder("documents")
+        val session = "rollback-00000000-0000-0000-0000-000000000001"
+        val valid = RestoreFiles.rollbackDestination(File(documents, "one.wasi_doc"), session, 0)
+            .apply { writeText("incoming") }
+        val unrelated = File(documents, "two.wasi_doc").apply { writeText("unrelated") }
+        val staged = folder.newFile()
+        val entries = listOf(valid, unrelated).map { destination ->
+            RestoreFiles.Entry(staged, destination, destination.length(), RestoreFiles.sha256(destination))
+        }
+
+        assertThrows(IllegalArgumentException::class.java) {
+            RestoreFiles.rollBackUncommitted(root, session, entries)
+        }
+        assertEquals("incoming", valid.readText())
+        assertEquals("unrelated", unrelated.readText())
     }
 }

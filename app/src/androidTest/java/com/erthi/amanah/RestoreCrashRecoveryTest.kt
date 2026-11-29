@@ -11,8 +11,10 @@ import androidx.work.testing.TestListenableWorkerBuilder
 import com.erthi.amanah.data.backup.RestoreFiles
 import com.erthi.amanah.data.db.ErthiDatabase
 import com.erthi.amanah.data.db.dao.RestoreJournalDao
+import com.erthi.amanah.data.db.entity.DocumentEntity
 import com.erthi.amanah.data.db.entity.RestoreJournalEntity
 import com.erthi.amanah.data.worker.RestoreRecoveryWorker
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.json.JSONArray
 import org.junit.After
@@ -207,6 +209,34 @@ class RestoreCrashRecoveryTest {
         }
     }
 
+    @Test
+    fun uncommittedJournalRollsBackPublishedAttachmentsAndKeepsOriginalRows() {
+        val sessionId = RestoreFiles.ROLLBACK_SESSION_PREFIX + UUID.randomUUID()
+        val staging = File(context.filesDir, "restore_staging_$sessionId").apply { mkdir() }
+        val documents = File(context.filesDir, "documents").canonicalFile
+        val original = File(documents, "original-${UUID.randomUUID()}.wasi_doc").apply { writeText("original") }
+        testDestinations += original
+        val staged = File(staging, "incoming").apply { writeText("incoming") }
+        val destination = RestoreFiles.rollbackDestination(original, sessionId, 0)
+        testDestinations += destination
+        val entry = RestoreFiles.Entry(staged, destination, staged.length(), RestoreFiles.sha256(staged))
+        runBlocking {
+            db.documentDao().insertDocument(
+                DocumentEntity(title = "Original", filePath = original.absolutePath)
+            )
+        }
+        insertJournal(staging, listOf(entry), sessionId)
+        RestoreFiles.moveNewAttachment(entry)
+
+        assertEquals(ListenableWorker.Result.success(), runBlocking { buildWorker().doWork() })
+        assertEquals(ListenableWorker.Result.success(), runBlocking { buildWorker().doWork() })
+        assertNull(runBlocking { restoreJournalDao.getPendingJournal() })
+        assertEquals("original", original.readText())
+        assertEquals(original.absolutePath, runBlocking { db.documentDao().getAllDocuments().first().single().filePath })
+        assertFalse(destination.exists())
+        assertFalse(staging.exists())
+    }
+
     // ── Helpers ──────────────────────────────────────────────────────────────
 
     private fun buildWorker(): RestoreRecoveryWorker {
@@ -242,12 +272,16 @@ class RestoreCrashRecoveryTest {
         return entries to contents
     }
 
-    private fun insertJournal(stagingDir: File, entries: List<RestoreFiles.Entry>) {
+    private fun insertJournal(
+        stagingDir: File,
+        entries: List<RestoreFiles.Entry>,
+        sessionId: String = "test-session-${UUID.randomUUID()}",
+    ) {
         val json = JSONArray(entries.map { it.toJson() }).toString()
         runBlocking {
             restoreJournalDao.insertJournal(
                 RestoreJournalEntity(
-                    sessionId = "test-session-${UUID.randomUUID()}",
+                    sessionId = sessionId,
                     stagedJson = json,
                     stagingDirPath = stagingDir.absolutePath,
                 )

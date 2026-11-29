@@ -6,12 +6,55 @@ import org.json.JSONObject
 import java.io.File
 import java.io.IOException
 import java.nio.file.Files
+import java.nio.file.LinkOption.NOFOLLOW_LINKS
 import java.nio.file.StandardCopyOption.ATOMIC_MOVE
 import java.nio.file.StandardCopyOption.REPLACE_EXISTING
 import java.security.MessageDigest
 
 internal object RestoreFiles {
     val mutex = Mutex()
+    const val ROLLBACK_SESSION_PREFIX = "rollback-"
+
+    private val attachmentDirectories = setOf("documents", "audio_wills", "video_wills")
+    private val sessionPattern = Regex("rollback-[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}")
+    private val extensionPattern = Regex("[A-Za-z0-9_]{1,16}")
+
+    fun rollbackDestination(original: File, sessionId: String, index: Int): File {
+        val suffix = original.extension.takeIf(extensionPattern::matches)?.let { ".$it" }.orEmpty()
+        return File(original.parentFile, "${sessionId}_$index$suffix")
+    }
+
+    fun moveNewAttachment(entry: Entry) {
+        check(matches(entry.staged, entry.size, requireNotNull(entry.sha256))) {
+            "Invalid staged restore file"
+        }
+        val directory = requireNotNull(entry.destination.parentFile)
+        Files.createDirectories(directory.toPath())
+        check(!Files.exists(entry.destination.toPath(), NOFOLLOW_LINKS)) {
+            "Restore destination already exists"
+        }
+        Files.move(entry.staged.toPath(), entry.destination.toPath(), ATOMIC_MOVE)
+    }
+
+    /** A new-style journal exists only while the original Room rows remain authoritative. */
+    fun rollBackUncommitted(filesDir: File, sessionId: String, entries: List<Entry>) {
+        require(sessionPattern.matches(sessionId)) { "Invalid restore session" }
+        val canonicalRoot = filesDir.canonicalFile
+        val allowedDirectories = attachmentDirectories.map { File(canonicalRoot, it) }.toSet()
+        val published = entries.mapIndexedNotNull { index, entry ->
+            val file = entry.destination
+            require(file.parentFile in allowedDirectories && file.canonicalFile == file &&
+                file == rollbackDestination(file, sessionId, index) && entry.sha256 != null
+            ) { "Invalid rollback destination" }
+            if (!Files.exists(file.toPath(), NOFOLLOW_LINKS)) {
+                return@mapIndexedNotNull null
+            }
+            require(matches(file, entry.size, entry.sha256)) { "Unexpected rollback destination content" }
+            file
+        }
+        // Validate every destination before deleting any files.
+        published.forEach { Files.deleteIfExists(it.toPath()) }
+    }
 
     data class Entry(val staged: File, val destination: File, val size: Long, val sha256: String?) {
         fun toJson() = JSONObject().apply {
@@ -63,10 +106,8 @@ internal object RestoreFiles {
         } else {
             entry.size
         }
-        fun matches(file: File) = file.isFile && file.length() == size && sha256(file) == hash
-
-        if (matches(entry.destination)) return
-        if (!matches(entry.staged)) throw IOException("Invalid staged restore file")
+        if (matches(entry.destination, size, hash)) return
+        if (!matches(entry.staged, size, hash)) throw IOException("Invalid staged restore file")
 
         val directory = requireNotNull(entry.destination.parentFile)
         if (!directory.isDirectory && !directory.mkdirs() && !directory.isDirectory) {
@@ -80,11 +121,14 @@ internal object RestoreFiles {
                     output.fd.sync()
                 }
             }
-            if (!matches(temporary)) throw IOException("Restore copy failed integrity verification")
+            if (!matches(temporary, size, hash)) throw IOException("Restore copy failed integrity verification")
             Files.move(temporary.toPath(), entry.destination.toPath(), ATOMIC_MOVE, REPLACE_EXISTING)
-            if (!matches(entry.destination)) throw IOException("Restore destination failed integrity verification")
+            if (!matches(entry.destination, size, hash)) throw IOException("Restore destination failed integrity verification")
         } finally {
             temporary.delete()
         }
     }
+
+    private fun matches(file: File, size: Long, hash: String): Boolean =
+        file.isFile && file.length() == size && sha256(file) == hash
 }

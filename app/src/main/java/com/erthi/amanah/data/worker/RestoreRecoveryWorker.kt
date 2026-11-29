@@ -54,7 +54,14 @@ class RestoreRecoveryWorker @AssistedInject constructor(
                 if (entries.map { it.destination }.toSet().size != entries.size) {
                     throw IOException("Duplicate restore journal destination")
                 }
-                entries.forEach(RestoreFiles::publish)
+                if (journal.sessionId.startsWith(RestoreFiles.ROLLBACK_SESSION_PREFIX)) {
+                    if (staging.name != "restore_staging_${journal.sessionId}") {
+                        throw IOException("Restore staging directory belongs to another session")
+                    }
+                    RestoreFiles.rollBackUncommitted(filesDir, journal.sessionId, entries)
+                } else {
+                    entries.forEach(RestoreFiles::publish)
+                }
                 restoreJournalDao.deleteJournal(journal.sessionId)
                 if (staging.exists()) {
                     // Files.walk does not follow links outside the validated staging directory.
