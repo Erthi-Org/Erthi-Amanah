@@ -49,3 +49,32 @@ for checkpoint in archive-read attachment-decrypted attachment-staged before-jou
     grep -Fx 'OK (1 test)' "$reports/$checkpoint.verify.txt"
     grep -F "RECOVERY_OK $checkpoint " "$reports/$checkpoint.verify.txt" | tee -a "$reports/summary.txt"
 done
+
+instrument prepare provider > "$reports/provider.prepare.txt"
+grep -Fx 'OK (1 test)' "$reports/provider.prepare.txt"
+test_package="$package.test"
+receiver="$test_package/com.erthi.amanah.RestoreLabGrantReceiver"
+adb exec-out run-as "$package" cat files/exports/fault-lab.wasi5bak > "$reports/provider-fixture.temp"
+adb shell -T "run-as $test_package sh -c 'mkdir -p files && cat > files/archive'" < "$reports/provider-fixture.temp"
+sha256sum "$reports/provider-fixture.temp" | cut -d ' ' -f1 > "$reports/provider-fixture.sha256"
+rm "$reports/provider-fixture.temp"
+
+provider_grant() {
+    adb shell am broadcast -n "$receiver" --es operation "$1" | tr -d '\r' | tee -a "$reports/provider-grants.txt"
+    tail -n 1 "$reports/provider-grants.txt" | grep -Fxq 'Broadcast completed: result=-1'
+}
+
+verify_provider() {
+    instrument "$1" provider > "$reports/$1.txt"
+    grep -Fx 'OK (1 test)' "$reports/$1.txt"
+    grep -F "PROVIDER_OK $1" "$reports/$1.txt" | tee -a "$reports/summary.txt"
+}
+
+provider_grant grant
+verify_provider provider-granted
+verify_provider provider-interrupted-write
+test "$(adb shell run-as "$test_package" stat -c %s files/partial | tr -d '\r')" = 64
+provider_grant revoke
+verify_provider provider-revoked
+provider_grant grant
+verify_provider provider-retry

@@ -1,7 +1,10 @@
 package com.erthi.amanah
 
+import android.content.Intent
+import android.content.pm.PackageManager
 import android.os.Bundle
 import android.os.Process
+import android.provider.DocumentsContract
 import androidx.core.content.FileProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
@@ -32,6 +35,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Assert.assertThrows
 import org.junit.Test
 import org.junit.runner.RunWith
 
@@ -114,6 +118,48 @@ class RestoreFaultLabTest {
                     assertTrue(marker.delete())
                     InstrumentationRegistry.getInstrumentation().sendStatus(0, Bundle().apply {
                         putString("recovery", "RECOVERY_OK $checkpoint ${if (committed) "restored" else "original"}")
+                    })
+                }
+                "provider-granted", "provider-revoked", "provider-retry", "provider-interrupted-write" -> {
+                    val phase = arguments.getString("labPhase")
+                    val uri = DocumentsContract.buildDocumentUri(
+                        RestoreLabDocumentsProvider.AUTHORITY, RestoreLabDocumentsProvider.ARCHIVE,
+                    )
+                    val access = context.checkUriPermission(
+                        uri, Process.myPid(), Process.myUid(), Intent.FLAG_GRANT_READ_URI_PERMISSION,
+                    )
+                    if (phase == "provider-revoked") {
+                        assertDataset("original")
+                        assertEquals(PackageManager.PERMISSION_DENIED, access)
+                        assertThrows(SecurityException::class.java) { context.contentResolver.openInputStream(uri)?.close() }
+                        viewModel.importPortableBackup(uri, PASSPHRASE)
+                        assertEquals(BackupState.Error(BackupViewModel.ERROR_IMPORT_DOCUMENT), result())
+                        assertDataset("original")
+                        assertNull(db.restoreJournalDao().getPendingJournal())
+                    } else {
+                        assertEquals(PackageManager.PERMISSION_GRANTED, access)
+                        val providerBytes = requireNotNull(context.contentResolver.openInputStream(uri)).use { it.readBytes() }
+                        assertArrayEquals(archive.readBytes(), providerBytes)
+                        if (phase == "provider-retry") {
+                            viewModel.importPortableBackup(uri, PASSPHRASE)
+                            val state = result()
+                            assertTrue(state.toString(), state is BackupState.Success)
+                            assertDataset("restored")
+                        } else if (phase == "provider-interrupted-write") {
+                            val destination = DocumentsContract.buildDocumentUri(
+                                RestoreLabDocumentsProvider.AUTHORITY, RestoreLabDocumentsProvider.PARTIAL,
+                            )
+                            viewModel.exportPortableBackup(destination, PASSPHRASE)
+                            val state = result()
+                            assertTrue(state.toString(), state is BackupState.Error)
+                            assertDataset("original")
+                            assertFalse(context.cacheDir.listFiles().orEmpty().any { it.name.startsWith("encrypted-backup-") })
+                            val repeated = requireNotNull(context.contentResolver.openInputStream(uri)).use { it.readBytes() }
+                            assertArrayEquals(providerBytes, repeated)
+                        }
+                    }
+                    InstrumentationRegistry.getInstrumentation().sendStatus(0, Bundle().apply {
+                        putString("provider", "PROVIDER_OK $phase")
                     })
                 }
                 else -> error("Unknown restore lab phase")

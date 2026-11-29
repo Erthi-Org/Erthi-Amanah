@@ -14,3 +14,10 @@ For each checkpoint the host uses a portable archive created by the app's export
 Verification decrypts and compares the will, vault item, beneficiary, and both attachments. It also checks the journal, the abandoned staging namespace, the count and ownership of published attachments, and a sentinel in an unrelated directory. CI keeps the per-phase records, tested tree, APK checksum, emulator fingerprint and test output.
 
 Process stops demonstrate app recovery on the recorded emulator. W06 also requires journal-corruption and ownership evidence. W07 has a separate scope covering an actual revoked grant, local and destination capacity, user cancellation, remote write interruption and retry. See [release gates](RELEASE_GATES.md).
+
+
+## Document-provider boundary
+
+The instrumentation APK installs a separate DocumentsProvider under its own Android UID. Its shell-controlled test receiver grants and revokes a real document URI. The app checks that Android denies a reopened descriptor after revocation, that live rows remain intact, and that restoring the same still-present file succeeds after a fresh grant.
+
+A separate writable document uses a proxy file descriptor to persist the first 64 bytes and return an I/O error. The app must report failure, remove its private export temporary file and preserve the complete source archive and live data. This provider fault exercises the Android I/O boundary. Actual filesystem exhaustion, disconnection and operation cancellation require their own scenarios.

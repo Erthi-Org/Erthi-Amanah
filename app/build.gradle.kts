@@ -111,7 +111,10 @@ if (providers.gradleProperty("installedUpgradeTest").orNull == "true") {
 }
 
 if (restoreFaultLab) {
-    android.sourceSets.getByName("androidTest").java.srcDir("src/androidRestoreLab/java")
+    android.sourceSets.getByName("androidTest").apply {
+        java.srcDir("src/androidRestoreLab/java")
+        manifest.srcFile("src/androidRestoreLab/AndroidManifest.xml")
+    }
 }
 
 dependencies {

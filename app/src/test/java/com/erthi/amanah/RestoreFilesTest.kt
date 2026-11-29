@@ -13,6 +13,26 @@ class RestoreFilesTest {
     @get:Rule val folder = TemporaryFolder()
 
     @Test
+    fun abandonedSweepLeavesActiveSessionsAndUnrelatedFilesAlone() {
+        val root = folder.root
+        val active = RestoreFiles.createStaging(root, "rollback-00000000-0000-0000-0000-000000000001")
+        val abandoned = RestoreFiles.createStaging(root, "rollback-00000000-0000-0000-0000-000000000002")
+        RestoreFiles.releaseStaging(abandoned)
+        val sentinel = File(root, "restore_staging_unrelated").apply { mkdir() }
+        val keep = File(sentinel, "keep.txt").apply { writeText("keep") }
+        File(abandoned, "abandoned.txt").writeText("abandoned")
+        java.nio.file.Files.createSymbolicLink(File(abandoned, "link").toPath(), sentinel.toPath())
+        try {
+            RestoreFiles.removeAbandonedStaging(root)
+            assertTrue(active.isDirectory)
+            assertFalse(abandoned.exists())
+            assertEquals("keep", keep.readText())
+        } finally {
+            RestoreFiles.releaseStaging(active)
+        }
+    }
+
+    @Test
     fun rejectsCorruptIntegrityMetadataBeforePublication() {
         val journal = """[{"staged":"attachment.tmp","final":"attachment.wasi_doc","expectedSize":4,"sha256":"corrupt"}]"""
         assertThrows(IllegalArgumentException::class.java) { RestoreFiles.entries(journal) }
