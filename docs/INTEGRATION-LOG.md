@@ -18,3 +18,9 @@
 The [release gates](RELEASE_GATES.md) and [acceptance packet](ACCEPTANCE.md) track external approvals and device work. Production distribution requires owner authorization.
 
 The next W06 batch adds a branch CI fault lab with twelve process-stop checkpoints and a boot during recovery. It also recovers orphaned staging directories while protecting live sessions and leaving invalid journal records available for investigation. [Fault-lab protocol](RESTORE-FAULT-LAB.md)
+
+### Wasiyyati 1.0 freeze and recovery evidence
+
+The owner limited 1.0 to stabilization, with separate release acceptance gates and the same 32-row long-term matrix. W06 passed twelve actual process stops at `ec65b7c`, including a reboot following interruption inside Room. At `3e737c5`, the independent groups also passed cancellation with retry and the PIN wall-clock and reboot tests. That tree's provider process failed to start without the target APK's Kotlin classes, and the emulator enforced a roughly 4.84 GB free-data floor above the test's original bound. Follow-up fixtures use standalone Android Java components and a bounded larger disposable disk allocation. [W06 report](https://github.com/Erthi-Org/Erthi-Amanah/actions/runs/46293561899/artifacts/15323286567) · [Independent groups](https://github.com/Erthi-Org/Erthi-Amanah/actions/runs/46294427366/artifacts/15323379461) · [Acceptance report](V1_ACCEPTANCE_REPORT.md)
+
+The 1.0 batch fixed video finalization and file persistence, vault edit metadata retention, stale restore messaging, destructive restore confirmation and legacy backup authentication. The candidate disables native Drive while keeping Android document transfers and preserves earlier archive data. The ordinary Debug version name is 1.0.0-debug and the test-only same-certificate higher versionCode stays private to the job. [Scope](V1_RELEASE_SCOPE.md) · [Release notes](V1_RELEASE_NOTES.md)
