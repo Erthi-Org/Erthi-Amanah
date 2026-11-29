@@ -38,6 +38,7 @@ fun WillScreen(
     onAudioWill: () -> Unit = {},
     onVideoWill: () -> Unit = {},
     onPlayVideo: (String) -> Unit = {},
+    onPlayAudio: (Long) -> Unit = {},
     viewModel: WillViewModel = hiltViewModel(),
 ) {
     val wills by viewModel.wills.collectAsState()
@@ -113,6 +114,7 @@ fun WillScreen(
                         onEdit = { onEditWill(will.id) },
                         onDelete = { viewModel.deleteWill(will) },
                         onPlayVideo = onPlayVideo,
+                        onPlayAudio = { onPlayAudio(will.id) },
                     )
                 }
             }
@@ -122,7 +124,13 @@ fun WillScreen(
 }
 
 @Composable
-private fun WillCard(will: WillEntity, onEdit: () -> Unit, onDelete: () -> Unit, onPlayVideo: ((String) -> Unit)? = null) {
+private fun WillCard(
+    will: WillEntity,
+    onEdit: () -> Unit,
+    onDelete: () -> Unit,
+    onPlayVideo: (String) -> Unit,
+    onPlayAudio: () -> Unit,
+) {
     val dateStr = remember(will.updatedAt) {
         SimpleDateFormat("dd/MM/yyyy", Locale.getDefault()).format(Date(will.updatedAt))
     }
@@ -162,8 +170,13 @@ private fun WillCard(will: WillEntity, onEdit: () -> Unit, onDelete: () -> Unit,
             IconButton(onClick = onEdit) {
                 OrnamentalIcon(Icons.Default.Edit, stringResource(R.string.will_edit), tint = SilverBlue)
             }
-            if (will.videoPath != null && onPlayVideo != null) {
-                IconButton(onClick = { onPlayVideo(will.videoPath!!) }) {
+            if (will.audioPath != null) {
+                IconButton(onClick = onPlayAudio) {
+                    OrnamentalIcon(Icons.Default.PlayCircle, stringResource(R.string.will_audio), tint = WillColor)
+                }
+            }
+            if (will.videoPath != null) {
+                IconButton(onClick = { onPlayVideo(will.videoPath) }) {
                     OrnamentalIcon(Icons.Default.PlayCircle, null, tint = WillColor, modifier = Modifier.size(24.dp))
                 }
             }

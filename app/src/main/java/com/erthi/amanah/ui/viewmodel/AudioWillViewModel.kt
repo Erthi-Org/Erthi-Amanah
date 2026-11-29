@@ -1,78 +1,176 @@
 package com.erthi.amanah.ui.viewmodel
 
+import android.content.Context
 import androidx.lifecycle.ViewModel
+import com.erthi.amanah.R
+import com.erthi.amanah.data.db.dao.WillDao
+import com.erthi.amanah.data.db.entity.WillEntity
 import com.erthi.amanah.data.security.CryptoManager
 import dagger.hilt.android.lifecycle.HiltViewModel
+import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
+import java.io.DataInputStream
+import java.io.DataOutputStream
 import java.io.File
+import java.util.UUID
 import javax.inject.Inject
 
 @HiltViewModel
 class AudioWillViewModel @Inject constructor(
+    @ApplicationContext private val context: Context,
     private val crypto: CryptoManager,
+    private val willDao: WillDao,
 ) : ViewModel() {
 
-    // Encrypts the recorded .3gp source file, saves as .wasi_audio, deletes source.
-    // Returns the encrypted file, or null if encryption fails.
-    suspend fun encryptAudio(source: File): File? = withContext(Dispatchers.IO) {
-        try {
-            val raw = source.readBytes()
-            val enc = crypto.encrypt(raw)
-            // Format: WASI_AUD(8) + iv(12) + ciphertext
-            val magic = "WASI_AUD".toByteArray(Charsets.UTF_8)
-            val outFile = File(source.parent, source.nameWithoutExtension + ".wasi_audio")
-            outFile.writeBytes(magic + enc.iv + enc.ciphertext)
-            source.delete()
-            outFile
-        } catch (_: Exception) {
-            null
-        }
+    internal data class SavedAudio(val willId: Long, val file: File)
+
+    internal fun newRecordingFile(): File {
+        val directory = File(context.cacheDir, RECORDING_DIRECTORY).apply { mkdirs() }
+        return File(directory, "recording-${UUID.randomUUID()}.3gp")
     }
 
-    // Decrypts an encrypted .wasi_audio file to a temp .3gp in cacheDir for playback.
-    // Handles both WASI_AUD (legacy single-block) and WASI_AU2 (chunked) formats.
-    // Caller must delete the temp file after MediaPlayer completes.
-    suspend fun decryptAudioToTemp(encFile: File, cacheDir: File): File? = withContext(Dispatchers.IO) {
-        val tmp = File(cacheDir, "tmp_playback_${System.currentTimeMillis()}.3gp")
+    internal suspend fun saveAudio(source: File): SavedAudio? = withContext(Dispatchers.IO) {
+        val size = source.length()
+        if (size !in 1..MAX_RECORDING_BYTES) return@withContext null
+        val directory = File(context.filesDir, "audio_wills").canonicalFile.apply { mkdirs() }
+        var destination: File? = null
+        var committed = false
         try {
-            java.io.DataInputStream(encFile.inputStream().buffered()).use { din ->
-                val magicBytes = ByteArray(8); din.readFully(magicBytes)
-                when (String(magicBytes, Charsets.UTF_8)) {
-                    "WASI_AUD" -> {
-                        val iv = ByteArray(12); din.readFully(iv)
-                        val ct = din.readBytes()
-                        tmp.writeBytes(crypto.decrypt(CryptoManager.EncryptedData(iv, ct)))
-                    }
-                    "WASI_AU2" -> {
-                        val chunkCount = din.readInt()
-                        // Reject clearly malformed chunk counts (P0-D bounds fix)
-                        if (chunkCount < 1 || chunkCount > MAX_CHUNK_COUNT) return@withContext null
-                        tmp.outputStream().buffered().use { out ->
-                            repeat(chunkCount) {
-                                val iv = ByteArray(12); din.readFully(iv)
-                                val ctLen = din.readInt()
-                                if (ctLen < 1 || ctLen > MAX_CHUNK_BYTES) return@withContext null
-                                val ct = ByteArray(ctLen); din.readFully(ct)
-                                out.write(crypto.decrypt(CryptoManager.EncryptedData(iv, ct)))
-                            }
+            val file = File.createTempFile("audio-", ".wasi_audio", directory).also { destination = it }
+            val chunks = ((size + CHUNK_BYTES - 1) / CHUNK_BYTES).toInt()
+            DataInputStream(source.inputStream().buffered()).use { input ->
+                file.outputStream().use { raw ->
+                    val output = DataOutputStream(raw.buffered())
+                    output.write("WASI_AU2".toByteArray(Charsets.US_ASCII))
+                    output.writeInt(chunks)
+                    var remaining = size
+                    repeat(chunks) {
+                        currentCoroutineContext().ensureActive()
+                        val plain = ByteArray(minOf(remaining, CHUNK_BYTES.toLong()).toInt())
+                        try {
+                            input.readFully(plain)
+                            remaining -= plain.size
+                            val encrypted = crypto.encrypt(plain)
+                            output.write(encrypted.iv)
+                            output.writeInt(encrypted.ciphertext.size)
+                            output.write(encrypted.ciphertext)
+                        } finally {
+                            plain.fill(0)
                         }
-                        // Ensure no trailing data (would indicate truncated or corrupt file)
-                        if (din.available() > 0) return@withContext null
                     }
-                    else -> return@withContext null
+                    check(input.read() == -1) { "Recording size changed" }
+                    output.flush()
+                    raw.fd.sync()
                 }
             }
-            tmp
+            currentCoroutineContext().ensureActive()
+            withContext(NonCancellable) {
+                val id = willDao.insertWill(
+                    WillEntity(
+                        title = context.getString(R.string.will_audio),
+                        content = "",
+                        audioPath = file.absolutePath,
+                        isDraft = true,
+                    )
+                )
+                committed = true
+                source.delete()
+                SavedAudio(id, file)
+            }
+        } catch (e: CancellationException) {
+            throw e
         } catch (_: Exception) {
-            tmp.delete()
             null
+        } finally {
+            if (!committed) destination?.delete()
         }
     }
 
-    companion object {
+    internal suspend fun openSavedAudio(id: Long): SavedAudio? = withContext(Dispatchers.IO) {
+        val path = willDao.getWillById(id)?.audioPath ?: return@withContext null
+        val directory = File(context.filesDir, "audio_wills").canonicalFile
+        val file = File(path).canonicalFile
+        if (file.parentFile != directory || !file.isFile || file.extension != "wasi_audio") return@withContext null
+        SavedAudio(id, file)
+    }
+
+    internal suspend fun discardSavedAudio(audio: SavedAudio): Unit = withContext(Dispatchers.IO) {
+        val will = willDao.getWillById(audio.willId) ?: return@withContext
+        val stored = will.audioPath?.let(::File)?.canonicalFile ?: return@withContext
+        if (stored != audio.file.canonicalFile) return@withContext
+        withContext(NonCancellable) {
+            willDao.deleteWill(will)
+            audio.file.delete()
+        }
+    }
+
+    // MediaPlayer needs a local plaintext file. The caller deletes it after playback.
+    internal suspend fun decryptAudioToTemp(encFile: File): File? = withContext(Dispatchers.IO) {
+        val directory = File(context.cacheDir, PLAYBACK_DIRECTORY).apply { mkdirs() }
+        var temp: File? = null
+        var complete = false
+        try {
+            require(encFile.length() in 36..MAX_PLAYBACK_BYTES)
+            val result = File.createTempFile("playback-", ".3gp", directory).also { temp = it }
+            DataInputStream(encFile.inputStream().buffered()).use { input ->
+                val magic = ByteArray(8).also(input::readFully)
+                result.outputStream().buffered().use { output ->
+                    when (String(magic, Charsets.US_ASCII)) {
+                        "WASI_AUD" -> {
+                            val iv = ByteArray(12).also(input::readFully)
+                            val ciphertext = input.readBytes()
+                            val plain = crypto.decrypt(CryptoManager.EncryptedData(iv, ciphertext))
+                            try {
+                                output.write(plain)
+                            } finally {
+                                plain.fill(0)
+                            }
+                        }
+                        "WASI_AU2" -> {
+                            val chunks = input.readInt()
+                            require(chunks in 1..MAX_CHUNK_COUNT)
+                            repeat(chunks) {
+                                currentCoroutineContext().ensureActive()
+                                val iv = ByteArray(12).also(input::readFully)
+                                val size = input.readInt()
+                                require(size in 16..MAX_PLAYBACK_CHUNK_BYTES)
+                                val ciphertext = ByteArray(size).also(input::readFully)
+                                val plain = crypto.decrypt(CryptoManager.EncryptedData(iv, ciphertext))
+                                try {
+                                    output.write(plain)
+                                } finally {
+                                    plain.fill(0)
+                                }
+                            }
+                            require(input.read() == -1)
+                        }
+                        else -> error("Unsupported audio archive")
+                    }
+                }
+            }
+            complete = true
+            result
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            null
+        } finally {
+            if (!complete) temp?.delete()
+        }
+    }
+
+    internal companion object {
+        const val RECORDING_DIRECTORY = "audio_recording_tmp"
+        const val PLAYBACK_DIRECTORY = "audio_playback_tmp"
+        const val MAX_RECORDING_BYTES = 32L * 1024 * 1024
+        private const val CHUNK_BYTES = 1024 * 1024
+        private const val MAX_PLAYBACK_BYTES = 100L * 1024 * 1024
         private const val MAX_CHUNK_COUNT = 10_000
-        // 10 MiB per chunk — well above any reasonable audio segment
-        private const val MAX_CHUNK_BYTES = 10 * 1024 * 1024
+        private const val MAX_PLAYBACK_CHUNK_BYTES = 10 * 1024 * 1024
     }
 }

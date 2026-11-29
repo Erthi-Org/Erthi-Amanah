@@ -17,6 +17,8 @@ The development candidate is reviewed in [PR #4](https://github.com/Erthi-Org/Er
 
 - Editing a beneficiary updates contact fields independently of the legacy local will preference. Saving that preference reauthenticates the PIN and modifies only the matching selection rows. W19 remains Partial pending per-record grant, revoke and audit acceptance. W20 remains Blocked.
 
+- New audio recordings save into a Room will record after encrypted publication and can reopen from the list. The regression checks stored bytes, playback decryption and cleanup on tampering. W21 remains Partial pending actual microphone and camera capture, media interruptions, playback on hardware and media archive restore.
+
 ## Open acceptance criteria
 
 | Gate | Test or decision still required |

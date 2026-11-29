@@ -31,11 +31,11 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import com.erthi.amanah.ui.components.ErthiTopBar
 import com.erthi.amanah.ui.theme.*
 import com.erthi.amanah.ui.viewmodel.AudioWillViewModel
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import java.io.File
-import java.text.SimpleDateFormat
 import java.util.*
 
 private enum class RecordState { IDLE, RECORDING, STOPPED, PLAYING, SAVED }
@@ -43,6 +43,7 @@ private enum class RecordState { IDLE, RECORDING, STOPPED, PLAYING, SAVED }
 @Composable
 fun AudioWillScreen(
     onBack: () -> Unit,
+    savedWillId: Long? = null,
     viewModel: AudioWillViewModel = hiltViewModel(),
 ) {
     val context = LocalContext.current
@@ -50,18 +51,26 @@ fun AudioWillScreen(
     var recordState by remember { mutableStateOf(RecordState.IDLE) }
     var elapsedSeconds by remember { mutableIntStateOf(0) }
     var savedFileName by remember { mutableStateOf<String?>(null) }
-    var encryptedFile by remember { mutableStateOf<File?>(null) }
+    var savedAudio by remember { mutableStateOf<AudioWillViewModel.SavedAudio?>(null) }
+    var saving by remember { mutableStateOf(false) }
     var tempPlaybackFile by remember { mutableStateOf<File?>(null) }
     var errorMsg by remember { mutableStateOf<String?>(null) }
 
     val recorder = remember { mutableStateOf<MediaRecorder?>(null) }
     val player = remember { mutableStateOf<MediaPlayer?>(null) }
-    val outputFile = remember {
-        File(context.filesDir, "audio_wills").also { it.mkdirs() }
-            .let { dir ->
-                val ts = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.getDefault()).format(Date())
-                File(dir, "will_audio_$ts.3gp")
+    val outputFile = remember { viewModel.newRecordingFile() }
+
+    LaunchedEffect(savedWillId) {
+        if (savedWillId != null) {
+            val recording = viewModel.openSavedAudio(savedWillId)
+            if (recording != null) {
+                savedAudio = recording
+                savedFileName = recording.file.name
+                recordState = RecordState.SAVED
+            } else {
+                errorMsg = "تعذّر فتح التسجيل المحفوظ"
             }
+        }
     }
 
     LaunchedEffect(recordState) {
@@ -75,9 +84,13 @@ fun AudioWillScreen(
 
     DisposableEffect(Unit) {
         onDispose {
-            recorder.value?.apply { try { stop(); release() } catch (_: Exception) {} }
-            player.value?.apply { try { stop(); release() } catch (_: Exception) {} }
+            recorder.value?.let { active ->
+                runCatching { active.stop() }
+                active.release()
+            }
+            player.value?.release()
             tempPlaybackFile?.delete()
+            outputFile.delete()
         }
     }
 
@@ -93,37 +106,54 @@ fun AudioWillScreen(
         try {
             @Suppress("DEPRECATION")
             val mr = if (Build.VERSION.SDK_INT >= 31) MediaRecorder(context) else MediaRecorder()
+            recorder.value = mr
             mr.setAudioSource(MediaRecorder.AudioSource.MIC)
             mr.setOutputFormat(MediaRecorder.OutputFormat.THREE_GPP)
             mr.setAudioEncoder(MediaRecorder.AudioEncoder.AMR_NB)
             mr.setOutputFile(outputFile.absolutePath)
+            mr.setMaxFileSize(AudioWillViewModel.MAX_RECORDING_BYTES)
+            mr.setOnInfoListener { active, what, _ ->
+                if (what == MediaRecorder.MEDIA_RECORDER_INFO_MAX_FILESIZE_REACHED && recorder.value === active) {
+                    runCatching { active.stop() }
+                    active.release()
+                    recorder.value = null
+                    recordState = RecordState.STOPPED
+                }
+            }
             mr.prepare()
             mr.start()
-            recorder.value = mr
             elapsedSeconds = 0
             recordState = RecordState.RECORDING
             errorMsg = null
-        } catch (e: Exception) {
-            errorMsg = "فشل بدء التسجيل: ${e.localizedMessage}"
+        } catch (_: Exception) {
+            recorder.value?.release()
+            recorder.value = null
+            outputFile.delete()
+            errorMsg = "تعذّر بدء التسجيل"
         }
     }
 
     fun stopRecording() {
+        val active = recorder.value ?: return
         try {
-            recorder.value?.apply { stop(); release() }
-            recorder.value = null
+            active.stop()
             recordState = RecordState.STOPPED
-        } catch (e: Exception) {
-            errorMsg = "فشل إيقاف التسجيل: ${e.localizedMessage}"
+        } catch (_: Exception) {
+            outputFile.delete()
+            recordState = RecordState.IDLE
+            errorMsg = "تعذّر إيقاف التسجيل"
+        } finally {
+            active.release()
+            recorder.value = null
         }
     }
 
     fun startPlayback() {
         scope.launch {
             try {
-                val sourceFile = encryptedFile ?: outputFile
-                val playFile = if (encryptedFile != null) {
-                    val tmp = viewModel.decryptAudioToTemp(sourceFile, context.cacheDir)
+                val savedFile = savedAudio?.file
+                val playFile = if (savedFile != null) {
+                    val tmp = viewModel.decryptAudioToTemp(savedFile)
                     if (tmp == null) {
                         errorMsg = "فشل فك تشفير التسجيل"
                         return@launch
@@ -131,22 +161,28 @@ fun AudioWillScreen(
                     tempPlaybackFile = tmp
                     tmp
                 } else {
-                    sourceFile
+                    outputFile
                 }
-                val mp = MediaPlayer()
+                val mp = MediaPlayer().also { player.value = it }
                 mp.setDataSource(playFile.absolutePath)
                 mp.prepare()
                 mp.setOnCompletionListener {
-                    recordState = if (encryptedFile != null) RecordState.SAVED else RecordState.STOPPED
+                    it.release()
+                    recordState = if (savedAudio != null) RecordState.SAVED else RecordState.STOPPED
                     tempPlaybackFile?.delete()
                     tempPlaybackFile = null
                     player.value = null
                 }
                 mp.start()
-                player.value = mp
                 recordState = RecordState.PLAYING
-            } catch (e: Exception) {
-                errorMsg = "فشل تشغيل التسجيل: ${e.localizedMessage}"
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                player.value?.release()
+                player.value = null
+                tempPlaybackFile?.delete()
+                tempPlaybackFile = null
+                errorMsg = "تعذّر تشغيل التسجيل"
             }
         }
     }
@@ -156,30 +192,48 @@ fun AudioWillScreen(
         player.value = null
         tempPlaybackFile?.delete()
         tempPlaybackFile = null
-        recordState = if (encryptedFile != null) RecordState.SAVED else RecordState.STOPPED
+        recordState = if (savedAudio != null) RecordState.SAVED else RecordState.STOPPED
     }
 
     fun saveRecording() {
+        if (saving) return
+        saving = true
         scope.launch {
-            val enc = viewModel.encryptAudio(outputFile)
-            if (enc != null) {
-                encryptedFile = enc
-                savedFileName = enc.name
-                recordState = RecordState.SAVED
-            } else {
-                errorMsg = "فشل تشفير التسجيل"
+            try {
+                val saved = viewModel.saveAudio(outputFile)
+                if (saved != null) {
+                    savedAudio = saved
+                    savedFileName = saved.file.name
+                    recordState = RecordState.SAVED
+                } else {
+                    errorMsg = "فشل تشفير التسجيل أو حفظه"
+                }
+            } finally {
+                saving = false
             }
         }
     }
 
     fun discardRecording() {
-        encryptedFile?.delete()
-        encryptedFile = null
-        if (outputFile.exists()) outputFile.delete()
-        savedFileName = null
-        elapsedSeconds = 0
-        recordState = RecordState.IDLE
-        errorMsg = null
+        if (saving) return
+        saving = true
+        scope.launch {
+            try {
+                savedAudio?.let { viewModel.discardSavedAudio(it) }
+                savedAudio = null
+                outputFile.delete()
+                savedFileName = null
+                elapsedSeconds = 0
+                recordState = RecordState.IDLE
+                errorMsg = null
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                errorMsg = "تعذّر حذف التسجيل"
+            } finally {
+                saving = false
+            }
+        }
     }
 
     val minutes = elapsedSeconds / 60
@@ -254,7 +308,7 @@ fun AudioWillScreen(
 
             Spacer(Modifier.weight(1f))
 
-            if (!hasPermission) {
+            if (!hasPermission && recordState == RecordState.IDLE) {
                 Button(
                     onClick = { permissionLauncher.launch(Manifest.permission.RECORD_AUDIO) },
                     modifier = Modifier.fillMaxWidth().height(52.dp),
@@ -301,6 +355,7 @@ fun AudioWillScreen(
                             }
                             Button(
                                 onClick = { saveRecording() },
+                                enabled = !saving,
                                 modifier = Modifier.weight(1f).height(52.dp),
                                 shape = RoundedCornerShape(26.dp),
                                 colors = ButtonDefaults.buttonColors(containerColor = GoldAccent, contentColor = GlossyBlack),

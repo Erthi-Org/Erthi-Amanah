@@ -117,6 +117,7 @@ private fun UnlockedNavGraph(
                 onWillAccess = { navController.navigate(Screen.WillAccess.route) },
                 onAudioWill = { navController.navigate(Screen.AudioWill.route) },
                 onVideoWill = { navController.navigate(Screen.VideoWill.route) },
+                onPlayAudio = { id -> navController.navigate("${Screen.AudioWill.route}/$id") },
                 onPlayVideo = { path ->
                     navController.navigate(
                         "video_will_player/${java.net.URLEncoder.encode(path, "UTF-8")}")
@@ -244,6 +245,16 @@ private fun UnlockedNavGraph(
 
         composable(Screen.AudioWill.route) {
             AudioWillScreen(onBack = { navController.popBackStack() })
+        }
+
+        composable(
+            route = "${Screen.AudioWill.route}/{id}",
+            arguments = listOf(navArgument("id") { type = NavType.LongType }),
+        ) { entry ->
+            AudioWillScreen(
+                onBack = { navController.popBackStack() },
+                savedWillId = requireNotNull(entry.arguments).getLong("id"),
+            )
         }
 
         composable(Screen.VideoWill.route) {
