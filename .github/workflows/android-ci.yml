@@ -325,7 +325,7 @@ jobs:
           test "$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$baseline_run" --jq .head_sha)" = "$expected"
           gh run download "$baseline_run" --repo "$GITHUB_REPOSITORY" --name erthi-amanah-debug \
             --dir "$RUNNER_TEMP/upgrade-baseline"
-      - name: Build the test APK with the approved Debug signer
+      - name: Build the instrumentation APK and higher-version fixture
         shell: bash
         env:
           KEYSTORE_B64: ${{ secrets.DEBUG_KEYSTORE_BASE64 }}
@@ -340,12 +340,16 @@ jobs:
           trap 'rm -f -- "$DEBUG_KEYSTORE_FILE"' EXIT
           printf '%s' "$KEYSTORE_B64" | base64 --decode > "$DEBUG_KEYSTORE_FILE"
           unset KEYSTORE_B64
-          bash gradlew :app:assembleDebugAndroidTest -PinstalledUpgradeTest=true --no-daemon
+          bash gradlew :app:assembleDebug :app:assembleDebugAndroidTest \
+            -PinstalledUpgradeTest=true -PinstalledUpgradeFixture=true --no-daemon
+          mkdir -p "$RUNNER_TEMP/upgrade-higher"
+          cp app/build/outputs/apk/debug/app-debug.apk "$RUNNER_TEMP/upgrade-higher/app-debug.apk"
       - name: Check signed inputs before starting the emulator
         run: |
           bash .github/scripts/android-installed-upgrade.sh --preflight \
             "$RUNNER_TEMP/upgrade-baseline/app-debug.apk" "$RUNNER_TEMP/upgrade-candidate/app-debug.apk" \
-            app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
+            app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk \
+            "$RUNNER_TEMP/upgrade-higher/app-debug.apk"
       - name: Enable KVM on the GitHub-hosted runner
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
@@ -359,7 +363,7 @@ jobs:
           target: google_apis
           profile: pixel_6
           disable-animations: true
-          script: bash .github/scripts/android-installed-upgrade.sh "$RUNNER_TEMP/upgrade-baseline/app-debug.apk" "$RUNNER_TEMP/upgrade-candidate/app-debug.apk" app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
+          script: bash .github/scripts/android-installed-upgrade.sh "$RUNNER_TEMP/upgrade-baseline/app-debug.apk" "$RUNNER_TEMP/upgrade-candidate/app-debug.apk" app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk "$RUNNER_TEMP/upgrade-higher/app-debug.apk"
       - name: Restore on a second Android 15 emulator and verify after reboot
         if: matrix.api == 35
         uses: reactivecircus/android-emulator-runner@9125fe764b516df676e33c5e6df011c6f375ef88

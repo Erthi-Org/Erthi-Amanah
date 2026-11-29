@@ -6,10 +6,11 @@ if [[ ${1:-} == --preflight ]]; then
     preflight=true
     shift
 fi
-test "$#" -eq 3
+test "$#" -eq 4
 baseline=$1
 candidate=$2
 test_apk=$3
+higher=$4
 report_dir=build/installed-upgrade-evidence
 mkdir -p "$report_dir"
 package=com.erthi.amanah.debug
@@ -34,7 +35,7 @@ match() {
     [[ "$2" == "$3" ]] || fail "$1 mismatch. Expected '$2', received '$3'."
 }
 
-for file in "$baseline" "$candidate" "$test_apk" "$provenance"; do
+for file in "$baseline" "$candidate" "$test_apk" "$higher" "$provenance"; do
     [[ -s "$file" ]] || fail "Missing input: $file"
 done
 [[ -x "$sdk_tools" && -x "$aapt" ]] || fail "Android SDK Build Tools 35.0.0 are missing"
@@ -58,8 +59,11 @@ candidate_hash=$(hash "$candidate")
 baseline_cert=$(certificate "$baseline")
 candidate_cert=$(certificate "$candidate")
 test_cert=$(certificate "$test_apk")
+higher_cert=$(certificate "$higher")
+higher_hash=$(hash "$higher")
 read -r baseline_package baseline_version <<< "$(identity "$baseline")"
 read -r candidate_package candidate_version <<< "$(identity "$candidate")"
+read -r higher_package higher_version <<< "$(identity "$higher")"
 expected_candidate=$(sed -n 's/^apk_sha256=//p' "$provenance")
 expected_commit=$(sed -n 's/^commit=//p' "$provenance")
 
@@ -69,10 +73,13 @@ match 'Historical APK checksum' "$expected_baseline" "$baseline_hash"
 match 'Historical APK certificate' "$expected_cert" "$baseline_cert"
 match 'Candidate APK certificate' "$expected_cert" "$candidate_cert"
 match 'Instrumentation APK certificate' "$expected_cert" "$test_cert"
+match 'Higher-version APK certificate' "$expected_cert" "$higher_cert"
+match 'Higher-version APK package' "$package" "$higher_package"
+match 'Higher-version APK versionCode' '5' "$higher_version"
 match 'Historical APK package' "$package" "$baseline_package"
 match 'Candidate APK package' "$package" "$candidate_package"
-[[ $baseline_version =~ ^[0-9]+$ && $candidate_version =~ ^[0-9]+$ &&
-    $candidate_version -ge $baseline_version ]] || fail "Incompatible versionCode: $baseline_version → $candidate_version"
+match 'Historical APK versionCode' '4' "$baseline_version"
+match 'Same-version candidate versionCode' "$baseline_version" "$candidate_version"
 match 'Candidate APK checksum' "$expected_candidate" "$candidate_hash"
 match 'Candidate source revision' "$(git rev-parse HEAD)" "$expected_commit"
 
@@ -84,6 +91,7 @@ if $preflight; then exit 0; fi
     printf 'baseline_commit=46cfd0d1d1db73111b81fe9331654ffc238432dc\n'
     printf 'baseline_sha256=%s\nbaseline_version_code=%s\n' "$expected_baseline" "$baseline_version"
     printf 'candidate_commit=%s\ncandidate_sha256=%s\ncandidate_version_code=%s\n' "$expected_commit" "$expected_candidate" "$candidate_version"
+    printf 'higher_version_code=%s\nhigher_sha256=%s\n' "$higher_version" "$higher_hash"
     printf 'package=%s\ncertificate_sha256=%s\n' "$package" "$expected_cert"
 } | tee "$report_dir/provenance.txt"
 
@@ -92,11 +100,12 @@ adb install "$baseline" | tee "$report_dir/install-baseline.txt"
 adb install -t "$test_apk"
 
 run_phase() {
+    local output="${2:-$1}"
     adb shell am instrument -w -r \
         -e class "com.erthi.amanah.InstalledUpgradeTest#preserveFixtureAcrossPackageReplacement" \
         -e upgradePhase "$1" "$test_package/androidx.test.runner.AndroidJUnitRunner" |
-        tr -d '\r' | tee "$report_dir/$1.txt"
-    grep -Fxq 'OK (1 test)' "$report_dir/$1.txt"
+        tr -d '\r' | tee "$report_dir/$output.txt"
+    grep -Fxq 'OK (1 test)' "$report_dir/$output.txt"
 }
 
 run_phase seed
@@ -107,3 +116,10 @@ run_phase verify
 if [ "$(adb shell getprop ro.build.version.sdk | tr -d '\r')" = 35 ]; then
     bash .github/scripts/android-portable-evidence.sh export
 fi
+
+adb shell am force-stop "$package"
+adb install -r "$higher" | tee "$report_dir/install-higher-version.txt"
+grep -Fxq 'Success' "$report_dir/install-higher-version.txt"
+run_phase verify verify-higher-version
+bash .github/scripts/android-reboot.sh
+run_phase verify verify-higher-after-reboot

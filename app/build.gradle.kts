@@ -84,6 +84,16 @@ android {
     }
 }
 
+// Version 5 is a privately built upgrade fixture, signed by the existing CI Debug signer.
+providers.gradleProperty("installedUpgradeFixture").orNull?.let { fixture ->
+    require(fixture == "true") { "Unknown installed-upgrade fixture" }
+    androidComponents {
+        onVariants(selector().withBuildType("debug")) { variant ->
+            variant.outputs.forEach { it.versionCode.set(5) }
+        }
+    }
+}
+
 kapt {
     correctErrorTypes = true
     arguments {

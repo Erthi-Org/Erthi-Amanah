@@ -8,6 +8,7 @@ import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.erthi.amanah.data.backup.DriveBackupManager
+import com.erthi.amanah.data.db.entity.BeneficiaryEntity
 import com.erthi.amanah.data.db.entity.DocumentEntity
 import com.erthi.amanah.data.db.entity.VaultItemEntity
 import com.erthi.amanah.data.db.entity.WillEntity
@@ -15,6 +16,7 @@ import com.erthi.amanah.data.di.DataStoreModule
 import com.erthi.amanah.data.di.DatabaseModule
 import com.erthi.amanah.data.security.AuthManager
 import com.erthi.amanah.data.security.CryptoManager
+import com.erthi.amanah.data.security.FieldCipher
 import com.erthi.amanah.data.security.VaultCrypto
 import com.erthi.amanah.data.security.renderDocumentPreview
 import com.erthi.amanah.ui.viewmodel.BackupState
@@ -61,6 +63,9 @@ class InstalledUpgradeTest {
                     serviceName = vault.encrypt(TITLE),
                     password = vault.encrypt(BODY),
                 ))
+                db.beneficiaryDao().insertBeneficiary(
+                    FieldCipher(crypto).encrypt(BeneficiaryEntity(fullName = BENEFICIARY, relation = "synthetic"))
+                )
                 val bitmap = Bitmap.createBitmap(2, 2, Bitmap.Config.ARGB_8888)
                 val bytes = try {
                     bitmap.eraseColor(Color.BLUE)
@@ -94,6 +99,8 @@ class InstalledUpgradeTest {
             val item = db.vaultItemDao().getAllItems().first().single()
             assertEquals(TITLE, vault.decrypt(item.serviceName))
             assertEquals(BODY, vault.decrypt(item.password))
+            val beneficiary = db.beneficiaryDao().getAllBeneficiaries().first().single()
+            assertEquals(BENEFICIARY, FieldCipher(crypto).decrypt(beneficiary).fullName)
             val document = db.documentDao().getAllDocuments().first().single()
             assertEquals(TITLE, document.title)
             val file = File(document.filePath)
@@ -143,6 +150,8 @@ class InstalledUpgradeTest {
             val item = db.vaultItemDao().getAllItems().first().single()
             assertEquals(TITLE, vault.decrypt(item.serviceName))
             assertEquals(BODY, vault.decrypt(item.password))
+            val beneficiary = db.beneficiaryDao().getAllBeneficiaries().first().single()
+            assertEquals(BENEFICIARY, FieldCipher(crypto).decrypt(beneficiary).fullName)
             val document = db.documentDao().getAllDocuments().first().single()
             assertEquals(TITLE, document.title)
             val file = File(document.filePath)
@@ -226,6 +235,7 @@ class InstalledUpgradeTest {
     private companion object {
         const val PIN = "672495"
         const val PASSPHRASE = "synthetic-portable-fixture-passphrase"
+        const val BENEFICIARY = "Synthetic replacement beneficiary"
         const val TITLE = "Synthetic APK upgrade record"
         const val BODY = "Synthetic content that must survive APK replacement"
     }

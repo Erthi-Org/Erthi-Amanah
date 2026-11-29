@@ -32,17 +32,7 @@ case "$mode" in
             adb shell -T "run-as $package sh -c 'mkdir -p files && cat > files/$name'" < "$transfer/$name"
         done
         run_phase import
-        adb reboot
-        timeout 120 adb wait-for-device
-        booted=false
-        for _ in $(seq 1 60); do
-            if [ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = 1 ]; then
-                booted=true
-                break
-            fi
-            sleep 2
-        done
-        test "$booted" = true
+        bash .github/scripts/android-reboot.sh
         run_phase reopen
         ;;
     *) exit 2 ;;
