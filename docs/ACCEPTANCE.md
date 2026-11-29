@@ -58,6 +58,13 @@ Keep grants scoped to explicit records and recipients. Support create, review, r
 
 A production design needs a jurisdiction-specific definition of legal authority and death documentation, independent verification, dual human review, fraud checks, contest and appeal procedures, durable revocation, emergency stop and auditable access. Jurisdiction and religious review must cover the formal requirements for wills, witnesses, beneficiaries, disputes and eligible disclosures. Inactivity has no evidentiary role. Owner and reviewer must approve any key custody, retrieval and recovery policy. W20 remains Blocked.
 
+| Synthetic case | Inputs and decision | Expected audit facts |
+| --- | --- | --- |
+| Approve for review | Subject S-01, recipient R-01, record W-01, independent reviewers A and B agree | Request, evidence reference, two reviewer decisions and explicit scope. Keep release pending separate authorization |
+| Reject | Recipient R-02 requests W-01 with mismatched identity or unverifiable evidence | Request and rejection reason code. No scope granted |
+| Hold | A competing request or dispute appears for W-01 | Create dispute hold, stop any release step and record the assigned reviewer |
+| Revoke | Owner revokes R-01 before release | Record time and scope of revocation. A replayed approval remains ineligible |
+
 تقتصر التجربة على هويات وسجلات اصطناعية. تعتمد الإتاحة الفعلية على التحقق من الهوية والوفاة، والمراجعة البشرية، وفحص الإلغاء والنزاعات، واعتماد الضوابط القانونية والشرعية والأمنية في النطاق القضائي المعني.
 
 ## Independent review and signing handoff

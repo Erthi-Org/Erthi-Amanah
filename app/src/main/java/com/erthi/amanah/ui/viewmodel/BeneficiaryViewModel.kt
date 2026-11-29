@@ -6,11 +6,14 @@ import com.erthi.amanah.data.db.dao.BeneficiaryDao
 import com.erthi.amanah.data.db.entity.BeneficiaryEntity
 import com.erthi.amanah.data.security.FieldCipher
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import javax.inject.Inject
 
 @HiltViewModel
@@ -23,23 +26,27 @@ class BeneficiaryViewModel @Inject constructor(
         .map { list -> list.map(cipher::decrypt) }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
-    fun addBeneficiary(fullName: String, relation: String, phone: String, email: String, isEmergency: Boolean) {
-        if (fullName.isBlank()) return
+    fun saveContact(beneficiary: BeneficiaryEntity, onResult: (Boolean) -> Unit) {
         viewModelScope.launch {
-            beneficiaryDao.insertBeneficiary(cipher.encrypt(
-                BeneficiaryEntity(
-                    fullName = fullName,
-                    relation = relation,
-                    phone = phone,
-                    email = email,
-                    isEmergencyContact = isEmergency,
-                )
-            ))
+            val saved = try {
+                withContext(Dispatchers.IO) {
+                    val encrypted = cipher.encrypt(beneficiary)
+                    if (encrypted.id == 0L) {
+                        beneficiaryDao.insertBeneficiary(encrypted) > 0
+                    } else {
+                        beneficiaryDao.updateContact(
+                            encrypted.id, encrypted.fullName, encrypted.relation, encrypted.phone,
+                            encrypted.email, encrypted.isEmergencyContact,
+                        ) == 1
+                    }
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                false
+            }
+            onResult(saved)
         }
-    }
-
-    fun updateBeneficiary(beneficiary: BeneficiaryEntity) {
-        viewModelScope.launch { beneficiaryDao.updateBeneficiary(cipher.encrypt(beneficiary)) }
     }
 
     fun delete(beneficiary: BeneficiaryEntity) {

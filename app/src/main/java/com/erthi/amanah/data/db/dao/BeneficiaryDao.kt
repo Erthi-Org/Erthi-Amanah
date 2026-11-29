@@ -21,6 +21,23 @@ interface BeneficiaryDao {
     @Update
     suspend fun updateBeneficiary(beneficiary: BeneficiaryEntity)
 
+    @Query("""
+        UPDATE beneficiaries SET fullName = :fullName, relation = :relation,
+            phone = :phone, email = :email, isEmergencyContact = :isEmergency
+        WHERE id = :id
+    """)
+    suspend fun updateContact(
+        id: Long,
+        fullName: String,
+        relation: String,
+        phone: String,
+        email: String,
+        isEmergency: Boolean,
+    ): Int
+
+    @Query("UPDATE beneficiaries SET canAccessWill = :selected WHERE id = :id")
+    suspend fun updateWillPreference(id: Long, selected: Boolean): Int
+
     @Delete
     suspend fun deleteBeneficiary(beneficiary: BeneficiaryEntity)
 

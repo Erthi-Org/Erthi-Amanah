@@ -15,6 +15,8 @@ The development candidate is reviewed in [PR #4](https://github.com/Erthi-Org/Er
 
 - The will editor saves a new draft only after Room confirms the write. Editing changes the existing record and preserves attachment references and creation time. Recheck the visual flow, search, record preservation and synthetic data. W17 remains Partial pending attachment linkage and safe export acceptance.
 
+- Editing a beneficiary updates contact fields independently of the legacy local will preference. Saving that preference reauthenticates the PIN and modifies only the matching selection rows. W19 remains Partial pending per-record grant, revoke and audit acceptance. W20 remains Blocked.
+
 ## Open acceptance criteria
 
 | Gate | Test or decision still required |

@@ -13,9 +13,11 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
+import com.erthi.amanah.R
 import com.erthi.amanah.data.db.entity.BeneficiaryEntity
 import com.erthi.amanah.ui.components.*
 import com.erthi.amanah.ui.theme.*
@@ -27,20 +29,29 @@ fun BeneficiariesScreen(
     viewModel: BeneficiaryViewModel = hiltViewModel(),
 ) {
     var showAddDialog by remember { mutableStateOf(false) }
+    var contactToEdit by remember { mutableStateOf<BeneficiaryEntity?>(null) }
     val beneficiaries by viewModel.beneficiaries.collectAsState()
 
-    if (showAddDialog) {
-        AddBeneficiaryDialog(
-            onDismiss = { showAddDialog = false },
-            onConfirm = { name, relation, phone, email, isEmergency ->
-                viewModel.addBeneficiary(name, relation, phone, email, isEmergency)
-                showAddDialog = false
+    val editing = contactToEdit
+    if (showAddDialog || editing != null) {
+        BeneficiaryDialog(
+            contact = editing,
+            onDismiss = { showAddDialog = false; contactToEdit = null },
+            onConfirm = { name, relation, phone, email, isEmergency, onResult ->
+                val contact = editing ?: BeneficiaryEntity(fullName = name)
+                viewModel.saveContact(
+                    contact.copy(
+                        fullName = name, relation = relation, phone = phone,
+                        email = email, isEmergencyContact = isEmergency,
+                    ),
+                    onResult,
+                )
             },
         )
     }
 
     Scaffold(
-        topBar = { ErthiTopBar(title = "الأسرة والمستفيدون", onBack = onBack) },
+        topBar = { ErthiTopBar(title = stringResource(R.string.beneficiaries_title), onBack = onBack) },
         containerColor = NavyDeep,
         floatingActionButton = {
             FloatingActionButton(
@@ -60,7 +71,7 @@ fun BeneficiariesScreen(
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 items(beneficiaries, key = { it.id }) { b ->
-                    BeneficiaryCard(b, onDelete = { viewModel.delete(b) })
+                    BeneficiaryCard(b, onEdit = { contactToEdit = b }, onDelete = { viewModel.delete(b) })
                 }
                 item { Spacer(Modifier.height(72.dp)) }
             }
@@ -69,7 +80,7 @@ fun BeneficiariesScreen(
 }
 
 @Composable
-private fun BeneficiaryCard(b: BeneficiaryEntity, onDelete: () -> Unit) {
+private fun BeneficiaryCard(b: BeneficiaryEntity, onEdit: () -> Unit, onDelete: () -> Unit) {
     val isEmergency = b.isEmergencyContact
     val iconColor = if (isEmergency) EmergencyRed else BeneficiariesColor
     Card(
@@ -96,30 +107,40 @@ private fun BeneficiaryCard(b: BeneficiaryEntity, onDelete: () -> Unit) {
                 Text(b.relation, style = MaterialTheme.typography.bodySmall, color = if (isEmergency) EmergencyRed else BeneficiariesColor)
                 if (b.phone.isNotBlank()) Text(b.phone, style = MaterialTheme.typography.labelSmall, color = TextMuted)
             }
+            IconButton(onClick = onEdit) {
+                OrnamentalIcon(Icons.Default.Edit, stringResource(R.string.btn_edit), tint = BeneficiariesColor)
+            }
             IconButton(onClick = onDelete) {
-                OrnamentalIcon(Icons.Default.Delete, null, tint = EmergencyRed, modifier = Modifier.size(20.dp))
+                OrnamentalIcon(Icons.Default.Delete, stringResource(R.string.btn_delete), tint = EmergencyRed, modifier = Modifier.size(20.dp))
             }
         }
     }
 }
 
 @Composable
-private fun AddBeneficiaryDialog(
+private fun BeneficiaryDialog(
+    contact: BeneficiaryEntity?,
     onDismiss: () -> Unit,
-    onConfirm: (String, String, String, String, Boolean) -> Unit,
+    onConfirm: (String, String, String, String, Boolean, (Boolean) -> Unit) -> Unit,
 ) {
-    var name by remember { mutableStateOf("") }
-    var relation by remember { mutableStateOf("") }
-    var phone by remember { mutableStateOf("") }
-    var email by remember { mutableStateOf("") }
-    var isEmergency by remember { mutableStateOf(false) }
+    var name by remember { mutableStateOf(contact?.fullName.orEmpty()) }
+    var relation by remember { mutableStateOf(contact?.relation.orEmpty()) }
+    var phone by remember { mutableStateOf(contact?.phone.orEmpty()) }
+    var email by remember { mutableStateOf(contact?.email.orEmpty()) }
+    var isEmergency by remember { mutableStateOf(contact?.isEmergencyContact == true) }
+    var saving by remember { mutableStateOf(false) }
+    var failed by remember { mutableStateOf(false) }
 
     AlertDialog(
-        onDismissRequest = onDismiss,
+        onDismissRequest = { if (!saving) onDismiss() },
         containerColor = NavyCard,
-        title = { Text("إضافة شخص", color = TextPrimary, fontWeight = FontWeight.Bold) },
+        title = {
+            Text(if (contact == null) "إضافة شخص" else stringResource(R.string.btn_edit),
+                color = TextPrimary, fontWeight = FontWeight.Bold)
+        },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                if (failed) Text("تعذّر حفظ بيانات المستفيد. أعد فتح السجل وحاول مجددًا.", color = EmergencyRed)
                 OutlinedTextField(value = name, onValueChange = { name = it }, label = { Text("الاسم الكامل *", color = TextSecondary) }, modifier = Modifier.fillMaxWidth(), colors = dialogFieldColors(), singleLine = true)
                 OutlinedTextField(value = relation, onValueChange = { relation = it }, label = { Text("صلة القرابة", color = TextSecondary) }, modifier = Modifier.fillMaxWidth(), colors = dialogFieldColors(), singleLine = true, placeholder = { Text("مثال: الابن، الزوجة", color = TextMuted) })
                 OutlinedTextField(value = phone, onValueChange = { phone = it }, label = { Text("رقم الهاتف", color = TextSecondary) }, modifier = Modifier.fillMaxWidth(), colors = dialogFieldColors(), singleLine = true)
@@ -131,11 +152,25 @@ private fun AddBeneficiaryDialog(
             }
         },
         confirmButton = {
-            TextButton(onClick = { onConfirm(name, relation, phone, email, isEmergency) }, enabled = name.isNotBlank()) {
-                Text("إضافة", color = BeneficiariesColor, fontWeight = FontWeight.Bold)
+            TextButton(
+                onClick = {
+                    saving = true
+                    failed = false
+                    onConfirm(name.trim(), relation.trim(), phone.trim(), email.trim(), isEmergency) { success ->
+                        saving = false
+                        if (success) onDismiss() else failed = true
+                    }
+                },
+                enabled = !saving && name.isNotBlank(),
+            ) {
+                Text(stringResource(R.string.btn_save), color = BeneficiariesColor, fontWeight = FontWeight.Bold)
             }
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("إلغاء", color = TextSecondary) } },
+        dismissButton = {
+            TextButton(onClick = onDismiss, enabled = !saving) {
+                Text(stringResource(R.string.btn_cancel), color = TextSecondary)
+            }
+        },
     )
 }
 

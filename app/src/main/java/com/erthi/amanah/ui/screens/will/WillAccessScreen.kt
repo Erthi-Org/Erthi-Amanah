@@ -22,6 +22,7 @@ import com.erthi.amanah.data.db.entity.BeneficiaryEntity
 import com.erthi.amanah.ui.components.ErthiTopBar
 import com.erthi.amanah.ui.theme.*
 import com.erthi.amanah.ui.viewmodel.WillAccessViewModel
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
 @Composable
@@ -41,11 +42,12 @@ fun WillAccessScreen(
     var pinInput by remember { mutableStateOf("") }
     var pinError by remember { mutableStateOf<String?>(null) }
     var saveSuccess by remember { mutableStateOf(false) }
+    var saving by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
 
     if (showPinDialog) {
         AlertDialog(
-            onDismissRequest = { showPinDialog = false; pinInput = ""; pinError = null },
+            onDismissRequest = { if (!saving) { showPinDialog = false; pinInput = ""; pinError = null } },
             containerColor = ObsidianCard,
             title = { Text("تأكيد الرمز السري", color = TextPrimary, fontWeight = FontWeight.Bold) },
             text = {
@@ -73,27 +75,32 @@ fun WillAccessScreen(
             confirmButton = {
                 Button(
                     onClick = {
+                        saving = true
+                        val selections = accessMap.toMap()
                         scope.launch {
-                            val ok = viewModel.verifyPin(pinInput)
-                            if (ok) {
-                                val updated = beneficiaries.map { b ->
-                                    b.copy(canAccessWill = accessMap[b.id] ?: b.canAccessWill)
+                            try {
+                                if (viewModel.saveWillPreferences(pinInput, selections)) {
+                                    showPinDialog = false
+                                    pinInput = ""
+                                    saveSuccess = true
+                                } else {
+                                    pinError = "تعذّر تأكيد الرمز. راجع الرمز أو انتظر انتهاء مدة القفل."
                                 }
-                                viewModel.saveAccessPolicies(updated)
-                                showPinDialog = false
-                                pinInput = ""
-                                saveSuccess = true
-                            } else {
-                                pinError = "رمز سري خاطئ"
+                            } catch (e: CancellationException) {
+                                throw e
+                            } catch (_: Exception) {
+                                pinError = "تعذّر حفظ التفضيلات."
+                            } finally {
+                                saving = false
                             }
                         }
                     },
                     colors = ButtonDefaults.buttonColors(containerColor = GoldAccent),
-                    enabled = pinInput.isNotBlank(),
+                    enabled = !saving && pinInput.isNotBlank(),
                 ) { Text("تأكيد", color = GlossyBlack) }
             },
             dismissButton = {
-                TextButton(onClick = { showPinDialog = false; pinInput = ""; pinError = null }) {
+                TextButton(enabled = !saving, onClick = { showPinDialog = false; pinInput = ""; pinError = null }) {
                     Text("إلغاء", color = MetallicSilver)
                 }
             },
@@ -150,7 +157,7 @@ fun WillAccessScreen(
                         OrnamentalIcon(Icons.Default.Info, null, tint = GoldAccent, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(8.dp))
                         Text(
-                            "فعّل الوصول للأشخاص الموثوقين الذين تريدهم أن يطّلعوا على وصيتك بعد وفاتك. يتطلب حفظ أي تغيير إدخال الرمز السري.",
+                            "تُحفظ هذه الاختيارات كتفضيلات محلية. إتاحة الوصية للمستفيدين بعد الوفاة غير مفعّلة. يتطلب حفظ التفضيلات إدخال الرمز السري.",
                             style = MaterialTheme.typography.bodySmall,
                             color = GoldAccent.copy(alpha = 0.85f),
                         )
