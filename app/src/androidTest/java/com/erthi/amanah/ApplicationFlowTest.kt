@@ -93,15 +93,17 @@ class ApplicationFlowTest {
         waitForText(R.string.documents_empty)
         compose.onNodeWithContentDescription(text(R.string.documents_add_record)).performClick()
         clickText(R.string.documents_attach)
+        val automation = InstrumentationRegistry.getInstrumentation().uiAutomation
         val deadline = SystemClock.elapsedRealtime() + 12_000
-        var focusedWindow: String
+        var activePackage: String?
         do {
-            focusedWindow = shell("dumpsys window windows").lineSequence()
-                .firstOrNull { "mCurrentFocus=" in it }.orEmpty()
-            if ("documentsui" in focusedWindow) break
+            activePackage = automation.rootInActiveWindow?.packageName?.toString()
+            if (activePackage?.endsWith(".documentsui") == true) break
             SystemClock.sleep(300)
         } while (SystemClock.elapsedRealtime() < deadline)
-        check("documentsui" in focusedWindow) { "Document picker did not gain focus: $focusedWindow" }
+        check(activePackage?.endsWith(".documentsui") == true) {
+            "Document picker did not gain accessibility focus: $activePackage"
+        }
         shell("input keyevent ${KeyEvent.KEYCODE_BACK}")
         waitForText(R.string.documents_empty)
         compose.onAllNodesWithTag("unlock-entry").assertCountEquals(0)
