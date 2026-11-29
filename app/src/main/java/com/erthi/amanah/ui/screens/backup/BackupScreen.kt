@@ -54,6 +54,7 @@ fun BackupScreen(
     val driveAccount by viewModel.driveAccount.collectAsState()
     val driveBackups by viewModel.driveBackups.collectAsState()
     val dateStr = remember { SimpleDateFormat("yyyyMMdd_HHmm", Locale.getDefault()).format(Date()) }
+    var selectedLocalArchive by remember { mutableStateOf<android.net.Uri?>(null) }
 
     // Local (device-bound) launchers
     val exportLocalLauncher = rememberLauncherForActivityResult(
@@ -62,7 +63,7 @@ fun BackupScreen(
 
     val importLocalLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenDocument(),
-    ) { uri -> if (uri != null) viewModel.importBackup(uri) else viewModel.clearState() }
+    ) { uri -> selectedLocalArchive = uri }
 
     // Portable (PBKDF2) launchers
     var portableExportUri by remember { mutableStateOf<android.net.Uri?>(null) }
@@ -89,6 +90,25 @@ fun BackupScreen(
         contract = ActivityResultContracts.StartActivityForResult(),
     ) { result ->
         if (BuildConfig.DIRECT_DRIVE_ENABLED) viewModel.handleDriveSignInResult(result.data)
+    }
+
+    selectedLocalArchive?.let { archive ->
+        AlertDialog(
+            onDismissRequest = { selectedLocalArchive = null },
+            title = { Text(stringResource(R.string.backup_replace_title)) },
+            text = { Text(stringResource(R.string.backup_replace_warning)) },
+            confirmButton = {
+                TextButton(onClick = {
+                    selectedLocalArchive = null
+                    viewModel.importBackup(archive)
+                }) { Text(stringResource(R.string.backup_replace_action)) }
+            },
+            dismissButton = {
+                TextButton(onClick = { selectedLocalArchive = null }) {
+                    Text(stringResource(R.string.btn_cancel))
+                }
+            },
+        )
     }
 
     // Passphrase dialog (shared by portable + Drive flows)
@@ -461,7 +481,7 @@ private fun PassphraseDialog(
     val mismatch = isExport && passphrase != confirm && confirm.isNotEmpty()
     val titleText = when (mode) {
         PassphraseMode.EXPORT, PassphraseMode.DRIVE_EXPORT -> "كلمة مرور النسخة المشفرة"
-        PassphraseMode.IMPORT, PassphraseMode.DRIVE_IMPORT -> "أدخل كلمة مرور الملف"
+        PassphraseMode.IMPORT, PassphraseMode.DRIVE_IMPORT -> stringResource(R.string.backup_replace_title)
     }
 
     AlertDialog(
@@ -470,6 +490,7 @@ private fun PassphraseDialog(
         title = { Text(titleText, color = TextPrimary, fontWeight = FontWeight.Bold) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                if (!isExport) Text(stringResource(R.string.backup_replace_warning), color = TextSecondary)
                 Text(
                     if (isExport) "استخدم 12 حرفاً على الأقل لتشفير النسخة الاحتياطية. احتفظ بها في مكان آمن — لا يمكن استرداد البيانات بدونها."
                     else "أدخل كلمة المرور التي استخدمتها عند إنشاء هذه النسخة.",

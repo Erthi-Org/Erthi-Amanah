@@ -212,11 +212,15 @@ class ApplicationFlowTest {
 
     private fun waitForText(id: Int) {
         val value = text(id)
-        compose.waitUntil(12_000) { compose.onAllNodesWithText(value).fetchSemanticsNodes().isNotEmpty() }
+        compose.waitUntil(12_000) {
+            compose.onAllNodesWithText(value).fetchSemanticsNodes(atLeastOneRootRequired = false).isNotEmpty()
+        }
     }
 
     private fun waitForTag(tag: String) {
-        compose.waitUntil(12_000) { compose.onAllNodesWithTag(tag).fetchSemanticsNodes().isNotEmpty() }
+        compose.waitUntil(12_000) {
+            compose.onAllNodesWithTag(tag).fetchSemanticsNodes(atLeastOneRootRequired = false).isNotEmpty()
+        }
     }
 
     private fun shell(command: String): String =

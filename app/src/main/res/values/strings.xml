@@ -177,4 +177,7 @@
     <string name="vault_copy_password">نسخ كلمة المرور مؤقتًا</string>
     <string name="vault_generate_password">توليد كلمة مرور</string>
     <string name="backup_key_scope">تحتاج النسخة المرتبطة بالجهاز إلى مفاتيح هذا التثبيت. احتفظ بعبارة مرور النسخة المحمولة لاستعادتها على جهاز آخر.</string>
+    <string name="backup_replace_title">استعادة نسخة احتياطية</string>
+    <string name="backup_replace_warning">إذا نجحت الاستعادة، فستستبدل النسخة الاحتياطية بياناتك الحالية في وصيتي. احتفظ بنسخة منفصلة من البيانات الحالية قبل المتابعة.</string>
+    <string name="backup_replace_action">استعادة واستبدال</string>
 </resources>

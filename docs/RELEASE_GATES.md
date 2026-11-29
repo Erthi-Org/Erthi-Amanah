@@ -1,6 +1,6 @@
 # Release gates
 
-The development candidate is reviewed in [PR #4](https://github.com/Erthi-Org/Erthi-Amanah/pull/4). The branch includes the head of PR #2 at `6e3fa17` as an ancestor. Review the new commits in #4 and the combined diff before any authorized merge.
+The development candidate is reviewed in [PR #4](https://github.com/Erthi-Org/Erthi-Amanah/pull/4). The branch includes the head of PR #2 at `6e3fa17` as an ancestor. Review the new commits in #4 and the combined diff before any authorized merge. The owner froze feature development for [Wasiyyati 1.0](V1_RELEASE_SCOPE.md).
 
 ## Automation and fixture scope
 
@@ -25,7 +25,7 @@ The development candidate is reviewed in [PR #4](https://github.com/Erthi-Org/Er
 | --- | --- |
 | Historical installation on hardware | Upgrade a retained distribution-signed installation to a higher versionCode with synthetic records and existing schema/PIN history. Record both package IDs, version codes and certificates. Test relaunch and reboot. |
 | Independent restore | Repeat the verified two-emulator scenario on physical devices with real document providers. Exercise old exports on the original Keystore and verify safe rejection when a required key is unavailable. |
-| Recovery | Kill the process during staging, after journal insertion, between attachment moves and on either side of the Room commit. Reopen and compare database values and attachment digests against the original or restored fixture as appropriate. Repeat with actual storage exhaustion, provider revocation and reboot. The Android suite exercises a missing source through FileProvider. Actual URI grant revocation, out-of-space, and process-kill and reboot acceptance remain open for W06 and W07. |
+| Recovery | W06 passed 12 actual process-stop points on an Android 15 emulator, including a reboot after stopping during Room. Verify W07 capacity, cancellation and provider evidence separately, then repeat key cases with physical devices and an approved document provider. [Emulator recovery evidence](https://github.com/Erthi-Org/Erthi-Amanah/actions/runs/46293561899/artifacts/15323286567) |
 | Authentication | Validate enrolled biometrics, enrollment changes, key invalidation, PIN fallback and lockout after real reboot on hardware. PIN change reauthenticates the current PIN and saves the new verifier and envelope atomically. Exercise lockout, process restart and device reboot on hardware. |
 | Accessibility and performance | Run TalkBack, Switch Access, keyboard, large fonts and protected semantics checks on devices. Capture comparable startup, memory, frame and backup timing. |
 | Cloud | Provider-specific OAuth, revocation, quota and retry acceptance requires approved accounts and fixtures. [Provider status](CLOUD-PROVIDERS.md) |

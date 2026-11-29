@@ -1,6 +1,6 @@
 # Backup provider status | حالة مزودي النسخ الاحتياطي
 
-Wasiyyati creates the encrypted archive on the device before transfer. The Android document adapter and the direct Google Drive adapter share the portable archive parser and restore transaction. Providers receive ciphertext and file metadata. The app retains passphrases, derived keys and plaintext. Each provider needs separate acceptance for revocation, quota, retry, interruption and offline behavior.
+Wasiyyati creates the encrypted archive on the device before transfer. The Android document adapter and the direct Google Drive adapter share the portable archive parser and restore transaction. Providers receive ciphertext and file metadata. The app retains passphrases, derived keys and plaintext. The direct Drive integration is disabled in the 1.0 candidate. Keep earlier installations and private Drive archives available until the optional recovery route passes account and continuity tests. Each provider needs separate acceptance for revocation, quota, retry, interruption and offline behavior.
 
 | Provider | Available integration or supported investigation | Evidence or remaining acceptance |
 | --- | --- | --- |

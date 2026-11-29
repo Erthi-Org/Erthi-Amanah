@@ -177,6 +177,9 @@
     <string name="vault_copy_password">کپی موقت گذرواژه</string>
     <string name="vault_generate_password">ساخت گذرواژه</string>
     <string name="backup_key_scope">نسخهٔ پشتیبان وابسته به دستگاه به کلیدهای همین نصب نیاز دارد. برای بازیابی نسخهٔ قابل حمل در دستگاه دیگر، عبارت عبور آن را نگه دارید.</string>
+    <string name="backup_replace_title">بازیابی نسخهٔ پشتیبان</string>
+    <string name="backup_replace_warning">با بازیابی موفق، داده‌های فعلی وصیتی جایگزین می‌شوند. پیش از ادامه، از داده‌های فعلی نسخهٔ پشتیبان جداگانه بگیرید.</string>
+    <string name="backup_replace_action">بازیابی و جایگزینی</string>
     <string name="will_edit">ویرایش وصیت‌نامه</string>
     <string name="will_search">جست‌وجوی وصیت‌نامه‌ها</string>
     <string name="will_no_matches">وصیت‌نامهٔ مطابقی یافت نشد</string>

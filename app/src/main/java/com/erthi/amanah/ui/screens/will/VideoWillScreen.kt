@@ -3,6 +3,7 @@ package com.erthi.amanah.ui.screens.will
 import com.erthi.amanah.ui.components.OrnamentalIcon
 import android.Manifest
 import android.content.pm.PackageManager
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.camera.core.CameraSelector
@@ -68,6 +69,8 @@ fun VideoWillScreen(
     var isRecording        by remember { mutableStateOf(false) }
     var durationSec        by remember { mutableIntStateOf(0) }
     var currentRecording   by remember { mutableStateOf<Recording?>(null) }
+    var stoppingRecording  by remember { mutableStateOf(false) }
+    var disposed           by remember { mutableStateOf(false) }
     var recordedTempFile   by remember { mutableStateOf<File?>(null) }
     var cameraFacing       by remember { mutableIntStateOf(CameraSelector.LENS_FACING_FRONT) }
     var showCancelConfirm  by remember { mutableStateOf(false) }
@@ -89,9 +92,6 @@ fun VideoWillScreen(
         }
     }
 
-    // Cleanup stale temp files from previous sessions
-    LaunchedEffect(Unit) { viewModel.cleanupTempFiles() }
-
     // P0.3: include previewViewRef so camera re-binds when PreviewView is recreated
     LaunchedEffect(cameraFacing, hasCameraPermission, hasMicPermission, previewViewRef) {
         val pv = previewViewRef ?: return@LaunchedEffect
@@ -100,22 +100,23 @@ fun VideoWillScreen(
         if (isRecording) return@LaunchedEffect
         val future = ProcessCameraProvider.getInstance(context)
         future.addListener({
-            val provider = future.get()
-            cameraProvider = provider
-            val preview = Preview.Builder().build().also { it.setSurfaceProvider(pv.surfaceProvider) }
-            val recorder = Recorder.Builder()
-                .setQualitySelector(QualitySelector.fromOrderedList(
-                    listOf(Quality.FHD, Quality.HD, Quality.SD),
-                    FallbackStrategy.lowerQualityOrHigherThan(Quality.SD)))
-                .build()
-            val vc = VideoCapture.withOutput(recorder)
-            videoCapture = vc
-            val selector = CameraSelector.Builder().requireLensFacing(cameraFacing).build()
+            if (disposed) return@addListener
             try {
+                val provider = future.get()
+                cameraProvider = provider
+                val preview = Preview.Builder().build().also { it.setSurfaceProvider(pv.surfaceProvider) }
+                val recorder = Recorder.Builder()
+                    .setQualitySelector(QualitySelector.fromOrderedList(
+                        listOf(Quality.FHD, Quality.HD, Quality.SD),
+                        FallbackStrategy.lowerQualityOrHigherThan(Quality.SD)))
+                    .build()
+                val vc = VideoCapture.withOutput(recorder)
+                val selector = CameraSelector.Builder().requireLensFacing(cameraFacing).build()
                 provider.unbindAll()
                 provider.bindToLifecycle(lifecycleOwner, selector, preview, vc)
+                videoCapture = vc
             } catch (_: Exception) {
-                // Camera unavailable — user sees no preview; they can retry
+                videoCapture = null
             }
         }, ContextCompat.getMainExecutor(context))
     }
@@ -123,16 +124,31 @@ fun VideoWillScreen(
     // Fix 5: release camera resources when this composable leaves the composition
     DisposableEffect(Unit) {
         onDispose {
+            disposed = true
+            currentRecording?.close()
             cameraProvider?.unbindAll()
+            recordedTempFile?.delete()
         }
     }
 
     // Fix 5: helper — request stop without touching isRecording (Finalize event sets it)
     fun requestStopRecording() {
-        currentRecording?.stop()
-        // isRecording is set to false inside VideoRecordEvent.Finalize, not here
-        currentRecording = null
+        if (stoppingRecording) return
+        currentRecording?.let {
+            stoppingRecording = true
+            it.stop()
+        }
     }
+
+    fun requestBack() {
+        if (state == VideoWillState.Encrypting) return
+        if (currentRecording != null || recordedTempFile?.exists() == true) {
+            showCancelConfirm = true
+        } else {
+            onBack()
+        }
+    }
+    BackHandler(onBack = ::requestBack)
 
     // ── Cancel confirmation dialog ────────────────────────────────────────────
     if (showCancelConfirm) {
@@ -191,7 +207,6 @@ fun VideoWillScreen(
                             )
                         }
                         showSaveDialog = false
-                        recordedTempFile = null
                     },
                 ) { Text("حفظ وتشفير", color = WillColor, fontWeight = FontWeight.Bold) }
             },
@@ -202,9 +217,7 @@ fun VideoWillScreen(
     }
 
     Scaffold(
-        topBar = { ErthiTopBar(title = "الوصية المصورة", onBack = {
-            if (isRecording || recordedTempFile != null) showCancelConfirm = true else onBack()
-        }) },
+        topBar = { ErthiTopBar(title = "الوصية المصورة", onBack = ::requestBack) },
         containerColor = Color.Black,
     ) { padding ->
         Box(modifier = Modifier.fillMaxSize().padding(padding)) {
@@ -356,12 +369,12 @@ fun VideoWillScreen(
                             ) { Text("حفظ وتشفير", fontWeight = FontWeight.Bold) }
                         }
                     } else {
-                        if (!isRecording) {
+                        if (currentRecording == null) {
                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
                                 IconButton(
                                     onClick = {
                                         // Fix 5: guard camera switch during recording
-                                        if (!isRecording) {
+                                        if (currentRecording == null) {
                                             cameraFacing = if (cameraFacing == CameraSelector.LENS_FACING_FRONT)
                                                 CameraSelector.LENS_FACING_BACK
                                             else CameraSelector.LENS_FACING_FRONT
@@ -384,32 +397,36 @@ fun VideoWillScreen(
                                     EmergencyRed.copy(alpha = 0.5f), CircleShape))
                             }
                             IconButton(
+                                enabled = !stoppingRecording && videoCapture != null,
                                 onClick = {
-                                    if (isRecording) {
-                                        // Fix 5: don't set isRecording=false here — Finalize event does it
+                                    if (currentRecording != null) {
                                         requestStopRecording()
                                     } else {
                                         val vc = videoCapture ?: return@IconButton
                                         val tempFile = viewModel.createTempRecordingFile()
-                                        recordedTempFile = tempFile
-                                        currentRecording = vc.output
-                                            .prepareRecording(context, FileOutputOptions.Builder(tempFile).build())
-                                            .withAudioEnabled()
-                                            .start(ContextCompat.getMainExecutor(context)) { event ->
-                                                when (event) {
-                                                    // Fix 5: set isRecording=true only on confirmed Start
-                                                    is VideoRecordEvent.Start -> { isRecording = true }
-                                                    is VideoRecordEvent.Finalize -> {
-                                                        // Fix 5: set isRecording=false here, not in stopRecording()
-                                                        isRecording = false
-                                                        if (event.hasError()) {
-                                                            tempFile.delete()
-                                                            recordedTempFile = null
+                                        try {
+                                            currentRecording = vc.output
+                                                .prepareRecording(context, FileOutputOptions.Builder(tempFile).build())
+                                                .withAudioEnabled()
+                                                .start(ContextCompat.getMainExecutor(context)) { event ->
+                                                    when (event) {
+                                                        is VideoRecordEvent.Start -> { isRecording = true }
+                                                        is VideoRecordEvent.Finalize -> {
+                                                            isRecording = false
+                                                            stoppingRecording = false
+                                                            currentRecording = null
+                                                            if (disposed || event.hasError()) {
+                                                                tempFile.delete()
+                                                            } else {
+                                                                recordedTempFile = tempFile
+                                                            }
                                                         }
+                                                        else -> Unit
                                                     }
-                                                    else -> {}
                                                 }
-                                            }
+                                        } catch (_: Exception) {
+                                            tempFile.delete()
+                                        }
                                     }
                                 },
                                 modifier = Modifier
@@ -418,8 +435,8 @@ fun VideoWillScreen(
                                     .clip(CircleShape),
                             ) {
                                 OrnamentalIcon(
-                                    if (isRecording) Icons.Default.Stop else Icons.Default.FiberManualRecord,
-                                    contentDescription = if (isRecording) "إيقاف التسجيل" else "بدء التسجيل",
+                                    if (currentRecording != null) Icons.Default.Stop else Icons.Default.FiberManualRecord,
+                                    contentDescription = if (currentRecording != null) "إيقاف التسجيل" else "بدء التسجيل",
                                     tint = Color.White, modifier = Modifier.size(36.dp),
                                 )
                             }

@@ -11,7 +11,7 @@ Verified requires the acceptance evidence for the stated scope. Implemented has 
 | W03 | Local encrypted archive parse, export and restore across supported format versions using real fixtures | Partial | Partial |
 | W04 | Unreadable legacy BAK3 attachment rejected before restore commits | Partial | Verified |
 | W05 | Portable restore between two independent Android instances, including decrypted attachment bytes and restart | Partial | Verified |
-| W06 | Restore journal recovery for interrupted publication, including corrupt metadata and correct file ownership | Partial | Partial |
+| W06 | Restore journal recovery for interrupted publication, including corrupt metadata and correct file ownership | Partial | Verified |
 | W07 | Storage full, cancellation, revoked file access and device reboot exercised with consistent data | Partial | Partial |
 | W08 | AES-GCM and password KDF core round trip, wrong-key and tampering regression on synthetic data | Verified | Verified |
 | W09 | Keystore separation, invalidation and recovery on physical devices | Blocked | Blocked |
@@ -49,4 +49,6 @@ At `287078c24d1eddfc058497921c8aa4570f1ab94b`, W04 was verified on API 35 throug
 
 W26 moved from Missing to Partial with the first paired startup and memory measurements at `d32a7c0a3ebe9751acdce1e364d8684b32f599ab`. That evidence gave **10 Verified, 0 Implemented, 17 Partial, 1 Missing and 4 Blocked**. Engineering verification is **10/32 (31.25%)** and implementation coverage is **27/32 (84.38%)**. [Performance evidence](PERFORMANCE.md)
 
-W23 moves to Partial with the common archive transfer interface and its Android document and Google Drive adapters. Native third-party integrations and approval with actual providers remain open. The current matrix has **10 Verified, 0 Implemented, 18 Partial, 0 Missing and 4 Blocked**. Engineering verification is **10/32 (31.25%)** and implementation coverage is **28/32 (87.50%)**. [Provider status](CLOUD-PROVIDERS.md)
+W23 moves to Partial with the common archive transfer interface and its Android document and Google Drive adapters. Native third-party integrations and approval with actual providers remain open. That snapshot had **10 Verified, 0 Implemented, 18 Partial, 0 Missing and 4 Blocked**. Engineering verification is **10/32 (31.25%)** and implementation coverage is **28/32 (87.50%)**. [Provider status](CLOUD-PROVIDERS.md)
+
+W06 is Verified for Android 15 emulator recovery and journal-ownership tests at `ec65b7cbad68ff415cfe31c4405ea69e60a90f22`. The fault artifact verifies ten precommit stops preserving the original records and two postcommit stops preserving the restored records. The inside-Room case includes a reboot. The matching JVM and ordinary Android tests cover corrupted staging and session-ownership validation. W07 still requires its own capacity, cancellation and provider evidence. The matrix has **11 Verified, 0 Implemented, 17 Partial, 0 Missing and 4 Blocked**. Engineering verification is **11/32 (34.38%)**. Implementation coverage is **28/32 (87.50%)**. Wasiyyati 1.0 has separate gates in [release scope](V1_RELEASE_SCOPE.md). [Process recovery artifact](https://github.com/Erthi-Org/Erthi-Amanah/actions/runs/46293561899/artifacts/15323286567) · [Ordinary Android tests](https://github.com/Erthi-Org/Erthi-Amanah/actions/runs/46293561899/artifacts/15323138866)

@@ -2,14 +2,14 @@
 
 ## الملخص التنفيذي | Executive summary
 
-وصيتي تطبيق Android محلي من مبادرة ERTHI لإدارة الوصايا والمرفقات والخزنة. مسودة PR #4 مخصصة للقبول الهندسي باستخدام بيانات اصطناعية. التحقق الهندسي الحالي 10/32 (31.25%) والتغطية 28/32 (87.50%). يعرض سجل التكامل والمصفوفة نتائج الدفعات اللاحقة حسب الـSHA. [المصفوفة](FEATURE-PARITY.md) · [مسودة طلب الدمج](https://github.com/Erthi-Org/Erthi-Amanah/pull/4)
+وصيتي تطبيق Android محلي من مبادرة ERTHI لإدارة الوصايا والمرفقات والخزنة. مسودة PR #4 مخصصة للقبول الهندسي باستخدام بيانات اصطناعية. تُقاس جاهزية 1.0 وفق [نطاق الإصدار](V1_RELEASE_SCOPE.md). التحقق الهندسي الحالي 11/32 (34.38%) والتغطية 28/32 (87.50%). يعرض سجل التكامل والمصفوفة نتائج الدفعات اللاحقة حسب الـSHA. [المصفوفة](FEATURE-PARITY.md) · [مسودة طلب الدمج](https://github.com/Erthi-Org/Erthi-Amanah/pull/4)
 
 Wasiyyati stores wills, attachments and vault entries locally by default. The verified baseline passed signed Debug APK replacement at versionCode 4 on API 26 and 35, and portable restore with a second API 35 emulator and reopen after reboot. Separate evidence is required for hardware, accessibility, independent review, and production authorization. [Baseline CI](https://github.com/Erthi-Org/Erthi-Amanah/actions/runs/46267172830) · [Release gates](RELEASE_GATES.md)
 
 | Evidence dimension | Status and scope |
 | --- | --- |
 | Code complete | Tracked per requirement and commit in the matrix |
-| Engineering verified | 10/32 through the W04 API 35 evidence at `287078c`. Each result applies to its recorded tree |
+| Engineering verified | 11/32 through Android 15 process recovery and journal tests for W06. Each result applies to its recorded tree |
 | Cryptography verified | W08 primitive and regression scope. Hardware key assurance remains open |
 | Data recovery verified | W05 emulator scope, including independent Keystores and reboot after restore |
 | Independent security / physical devices / accessibility | External acceptance pending |
