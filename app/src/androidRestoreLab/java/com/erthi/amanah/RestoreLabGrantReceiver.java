@@ -14,11 +14,14 @@ public final class RestoreLabGrantReceiver extends BroadcastReceiver {
             RestoreLabDocumentsProvider.AUTHORITY, RestoreLabDocumentsProvider.ARCHIVE);
         Uri partial = DocumentsContract.buildDocumentUri(
             RestoreLabDocumentsProvider.AUTHORITY, RestoreLabDocumentsProvider.PARTIAL);
+        Uri interrupted = DocumentsContract.buildDocumentUri(
+            RestoreLabDocumentsProvider.AUTHORITY, RestoreLabDocumentsProvider.INTERRUPTED);
         int read = Intent.FLAG_GRANT_READ_URI_PERMISSION;
         String operation = intent.getStringExtra("operation");
         if ("grant".equals(operation)) {
             context.grantUriPermission(target, archive, read);
             context.grantUriPermission(target, partial, Intent.FLAG_GRANT_WRITE_URI_PERMISSION);
+            context.grantUriPermission(target, interrupted, read);
         } else if ("revoke".equals(operation)) {
             context.revokeUriPermission(target, archive, read);
         } else {

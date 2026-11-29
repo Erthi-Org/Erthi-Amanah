@@ -126,6 +126,21 @@ class RestoreFaultLabTest {
                         putString("recovery", "RECOVERY_OK $checkpoint ${if (committed) "restored" else "original"}")
                     })
                 }
+                "provider-disconnected" -> {
+                    assertDataset("original")
+                    val uri = DocumentsContract.buildDocumentUri(
+                        RestoreLabDocumentsProvider.AUTHORITY, RestoreLabDocumentsProvider.INTERRUPTED,
+                    )
+                    viewModel.importPortableBackup(uri, PASSPHRASE)
+                    val state = result(timeoutMillis = 55_000)
+                    assertTrue(state.toString(), state is BackupState.Error)
+                    assertDataset("original")
+                    awaitRecovery()
+                    assertNull(db.restoreJournalDao().getPendingJournal())
+                    InstrumentationRegistry.getInstrumentation().sendStatus(0, Bundle().apply {
+                        putString("provider", "PROVIDER_OK provider-disconnected")
+                    })
+                }
                 "provider-granted", "provider-revoked", "provider-retry", "provider-interrupted-write" -> {
                     val phase = arguments.getString("labPhase")
                     val uri = DocumentsContract.buildDocumentUri(

@@ -75,6 +75,28 @@ provider_cases() {
     verify_provider provider-granted
     verify_provider provider-interrupted-write
     test "$(adb shell run-as "$test_package" stat -c %s files/partial | tr -d '\r')" = 64
+
+    adb shell run-as "$test_package" rm -f files/stream-pid
+    instrument provider-disconnected provider > "$reports/provider-disconnected.txt" &
+    local importer=$!
+    local provider_pid=
+    for ((attempt=0; attempt<120; attempt++)); do
+        provider_pid=$(adb shell run-as "$test_package" cat files/stream-pid 2>/dev/null | tr -d '\r' || true)
+        [[ "$provider_pid" =~ ^[0-9]+$ ]] && break
+        kill -0 "$importer" 2>/dev/null || break
+        sleep 0.25
+    done
+    [[ "$provider_pid" =~ ^[0-9]+$ ]]
+    adb shell pidof "$test_package" | tr -d '\r' | grep -Fx "$provider_pid"
+    adb shell run-as "$test_package" kill -9 "$provider_pid"
+    wait "$importer"
+    if adb shell pidof "$test_package" | tr -d '\r' | grep -Fxq "$provider_pid"; then
+        echo "Provider process survived forced disconnection" >&2
+        return 1
+    fi
+    grep -Fx 'OK (1 test)' "$reports/provider-disconnected.txt"
+    grep -F "PROVIDER_OK provider-disconnected" "$reports/provider-disconnected.txt" | tee -a "$reports/summary.txt"
+
     provider_grant revoke
     verify_provider provider-revoked
     provider_grant grant

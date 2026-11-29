@@ -6,6 +6,7 @@ import android.os.CancellationSignal;
 import android.os.Handler;
 import android.os.HandlerThread;
 import android.os.ParcelFileDescriptor;
+import android.os.Process;
 import android.os.ProxyFileDescriptorCallback;
 import android.os.storage.StorageManager;
 import android.provider.DocumentsContract.Document;
@@ -15,15 +16,20 @@ import android.system.ErrnoException;
 import android.system.OsConstants;
 import java.io.File;
 import java.io.FileNotFoundException;
+import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.RandomAccessFile;
+import java.nio.charset.StandardCharsets;
 import java.util.Objects;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 
 /** Runs in the independent Android test APK process, whose classpath is Android and Java. */
 public final class RestoreLabDocumentsProvider extends DocumentsProvider {
     public static final String AUTHORITY = "com.erthi.amanah.restorelab.documents";
     public static final String ARCHIVE = "archive";
     public static final String PARTIAL = "partial";
+    public static final String INTERRUPTED = "interrupted";
     private static final int PARTIAL_BYTES = 64;
 
     @Override public boolean onCreate() {
@@ -46,7 +52,8 @@ public final class RestoreLabDocumentsProvider extends DocumentsProvider {
                 case Document.COLUMN_DOCUMENT_ID -> documentId;
                 case Document.COLUMN_DISPLAY_NAME -> documentId + ".wasi5bak";
                 case Document.COLUMN_MIME_TYPE -> "application/octet-stream";
-                case Document.COLUMN_SIZE -> documentFile(documentId).length();
+                case Document.COLUMN_SIZE -> documentFile(
+                    INTERRUPTED.equals(documentId) ? ARCHIVE : documentId).length();
                 case Document.COLUMN_FLAGS -> PARTIAL.equals(documentId) ? Document.FLAG_SUPPORTS_WRITE : 0;
                 default -> null;
             };
@@ -65,6 +72,9 @@ public final class RestoreLabDocumentsProvider extends DocumentsProvider {
         checkId(documentId);
         if (ARCHIVE.equals(documentId) && "r".equals(mode)) {
             return ParcelFileDescriptor.open(documentFile(ARCHIVE), ParcelFileDescriptor.MODE_READ_ONLY);
+        }
+        if (INTERRUPTED.equals(documentId) && "r".equals(mode)) {
+            return openPausedArchive();
         }
         if (!PARTIAL.equals(documentId) || !mode.startsWith("w")) {
             throw new FileNotFoundException("Unsupported fixture access");
@@ -113,6 +123,33 @@ public final class RestoreLabDocumentsProvider extends DocumentsProvider {
         }
     }
 
+    private ParcelFileDescriptor openPausedArchive() throws FileNotFoundException {
+        try {
+            ParcelFileDescriptor[] pipe = ParcelFileDescriptor.createReliablePipe();
+            Thread writer = new Thread(() -> {
+                try (RandomAccessFile archive = new RandomAccessFile(documentFile(ARCHIVE), "r");
+                     FileOutputStream output = new ParcelFileDescriptor.AutoCloseOutputStream(pipe[1])) {
+                    byte[] prefix = new byte[(int) Math.min(4_096, archive.length() / 2)];
+                    archive.readFully(prefix);
+                    output.write(prefix);
+                    output.flush();
+                    try (FileOutputStream marker = new FileOutputStream(documentFile("stream-pid"))) {
+                        marker.write(Integer.toString(Process.myPid()).getBytes(StandardCharsets.US_ASCII));
+                    }
+                    new CountDownLatch(1).await(45, TimeUnit.SECONDS);
+                } catch (IOException | InterruptedException ignored) {
+                    // Closing the pipe unblocks the import if the host cannot stop this process.
+                }
+            }, "restore-lab-paused-reader");
+            writer.start();
+            return pipe[0];
+        } catch (IOException failure) {
+            FileNotFoundException rejected = new FileNotFoundException("Unable to open the paused fixture archive");
+            rejected.initCause(failure);
+            throw rejected;
+        }
+    }
+
     private static void closeWriter(RandomAccessFile target, HandlerThread thread) {
         try {
             target.close();
@@ -124,7 +161,7 @@ public final class RestoreLabDocumentsProvider extends DocumentsProvider {
     }
 
     private static void checkId(String id) throws FileNotFoundException {
-        if (!ARCHIVE.equals(id) && !PARTIAL.equals(id)) {
+        if (!ARCHIVE.equals(id) && !PARTIAL.equals(id) && !INTERRUPTED.equals(id)) {
             throw new FileNotFoundException("Unknown fixture");
         }
     }
