@@ -2,10 +2,12 @@ package com.erthi.amanah
 
 import android.graphics.Bitmap
 import android.graphics.Color
+import android.net.Uri
 import android.util.Base64
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import com.erthi.amanah.data.backup.DriveBackupManager
 import com.erthi.amanah.data.db.entity.DocumentEntity
 import com.erthi.amanah.data.db.entity.VaultItemEntity
 import com.erthi.amanah.data.db.entity.WillEntity
@@ -15,16 +17,21 @@ import com.erthi.amanah.data.security.AuthManager
 import com.erthi.amanah.data.security.CryptoManager
 import com.erthi.amanah.data.security.VaultCrypto
 import com.erthi.amanah.data.security.renderDocumentPreview
+import com.erthi.amanah.ui.viewmodel.BackupState
+import com.erthi.amanah.ui.viewmodel.BackupViewModel
 import java.io.ByteArrayOutputStream
 import java.io.File
+import java.security.GeneralSecurityException
 import java.security.MessageDigest
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
+import org.junit.Assert.assertThrows
 import org.junit.Test
 import org.junit.runner.RunWith
 
@@ -91,10 +98,7 @@ class InstalledUpgradeTest {
             assertEquals(TITLE, document.title)
             val file = File(document.filePath)
             assertEquals(attachment.canonicalFile, file.canonicalFile)
-            val encrypted = file.readBytes()
-            assertEquals("WASI_DOC", String(encrypted, 0, 8, Charsets.US_ASCII))
-            val decoded = crypto.decrypt(CryptoManager.EncryptedData.fromByteArray(encrypted.copyOfRange(8, encrypted.size)))
-            assertArrayEquals(originalDigestFile.readBytes(), sha256(decoded))
+            assertArrayEquals(originalDigestFile.readBytes(), sha256(decryptAttachment(file, crypto)))
             val preview = renderDocumentPreview(file, crypto)
             try {
                 assertEquals(2, preview.width)
@@ -109,10 +113,119 @@ class InstalledUpgradeTest {
         }
     }
 
+    @Test
+    fun portableBackupAcrossIndependentKeystores() = runBlocking(Dispatchers.IO) {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val phase = InstrumentationRegistry.getArguments().getString("portablePhase")
+        val db = DatabaseModule.provideDatabase(context)
+        val crypto = CryptoManager()
+        val vault = VaultCrypto(crypto, db, db.vaultItemDao())
+        val auth = AuthManager(context, DataStoreModule.provideDataStore(context), vault)
+        val archive = File(context.filesDir, "upgrade-portable.wasi")
+        val original = File(context.filesDir, "source-document.wasi_doc")
+        val digest = File(context.filesDir, "install-upgrade-document.digest").readBytes()
+        val backup = BackupViewModel(
+            context, db, db.willDao(), db.debtDao(), db.assetDao(), db.entrustedDao(),
+            db.beneficiaryDao(), db.digitalAccountDao(), db.documentDao(), db.vaultItemDao(),
+            crypto, vault, DriveBackupManager(context), db.restoreJournalDao(),
+        )
+
+        suspend fun finished(): BackupState = withTimeout(30_000) {
+            backup.state.first { it is BackupState.Success || it is BackupState.Error }
+        }
+
+        suspend fun verifyRecordContents() {
+            val will = db.willDao().getAllWills().first().single()
+            assertEquals(TITLE, will.title)
+            assertTrue(will.content.startsWith("[enc]"))
+            val encryptedWill = Base64.decode(will.content.removePrefix("[enc]"), Base64.NO_WRAP)
+            assertEquals(BODY, crypto.decrypt(CryptoManager.EncryptedData.fromByteArray(encryptedWill)).decodeToString())
+            val item = db.vaultItemDao().getAllItems().first().single()
+            assertEquals(TITLE, vault.decrypt(item.serviceName))
+            assertEquals(BODY, vault.decrypt(item.password))
+            val document = db.documentDao().getAllDocuments().first().single()
+            assertEquals(TITLE, document.title)
+            val file = File(document.filePath)
+            assertArrayEquals(digest, sha256(decryptAttachment(file, crypto)))
+            val preview = renderDocumentPreview(file, crypto)
+            try {
+                assertEquals(Color.BLUE, preview.getPixel(0, 0))
+            } finally {
+                preview.recycle()
+            }
+        }
+
+        try {
+            when (phase) {
+                "export" -> {
+                    assertTrue(auth.verifyPin(PIN))
+                    vault.unlock(auth.unlockVaultWithPin(PIN))
+                    verifyRecordContents()
+                    val document = db.documentDao().getAllDocuments().first().single()
+                    File(document.filePath).copyTo(original)
+                    backup.exportPortableBackup(Uri.fromFile(archive), PASSPHRASE)
+                    val result = finished()
+                    assertTrue(result.toString(), result is BackupState.Success)
+                    assertTrue(archive.length() > 0)
+                }
+                "import" -> {
+                    assertFalse(auth.isPinSet.first())
+                    vault.unlock(auth.setPin(PIN))
+                    // Check that the actual origin ciphertext is unusable with the destination key.
+                    assertThrows(GeneralSecurityException::class.java) {
+                        decryptAttachment(original, crypto)
+                    }
+                    val canary = "Synthetic destination record"
+                    db.willDao().insertWill(WillEntity(title = canary, content = canary))
+                    val damaged = File(context.cacheDir, "damaged-portable.wasi")
+                    val truncated = File(context.cacheDir, "truncated-portable.wasi")
+                    val bytes = archive.readBytes()
+                    damaged.writeBytes(bytes.copyOf().apply {
+                        this[lastIndex] = (last().toInt() xor 1).toByte()
+                    })
+                    truncated.writeBytes(bytes.copyOf(bytes.size - 1))
+                    for ((file, passphrase) in listOf(
+                        archive to "unused-wrong-passphrase", damaged to PASSPHRASE, truncated to PASSPHRASE,
+                    )) {
+                        backup.clearState()
+                        backup.importPortableBackup(Uri.fromFile(file), passphrase)
+                        assertTrue(finished() is BackupState.Error)
+                        assertEquals(canary, db.willDao().getAllWills().first().single().title)
+                        assertTrue(db.documentDao().getAllDocuments().first().isEmpty())
+                        assertEquals(null, db.restoreJournalDao().getPendingJournal())
+                    }
+                    backup.clearState()
+                    backup.importPortableBackup(Uri.fromFile(archive), PASSPHRASE)
+                    val result = finished()
+                    assertTrue(result.toString(), result is BackupState.Success)
+                    assertEquals(null, db.restoreJournalDao().getPendingJournal())
+                    assertArrayEquals(bytes, archive.readBytes())
+                    verifyRecordContents()
+                }
+                "reopen" -> {
+                    assertTrue(auth.verifyPin(PIN))
+                    vault.unlock(auth.unlockVaultWithPin(PIN))
+                    verifyRecordContents()
+                }
+                else -> error("Unknown portable archive phase")
+            }
+        } finally {
+            vault.lock()
+            db.close()
+        }
+    }
+
+    private fun decryptAttachment(file: File, crypto: CryptoManager): ByteArray {
+        val encrypted = file.readBytes()
+        assertEquals("WASI_DOC", String(encrypted, 0, 8, Charsets.US_ASCII))
+        return crypto.decrypt(CryptoManager.EncryptedData.fromByteArray(encrypted.copyOfRange(8, encrypted.size)))
+    }
+
     private fun sha256(bytes: ByteArray) = MessageDigest.getInstance("SHA-256").digest(bytes)
 
     private companion object {
         const val PIN = "672495"
+        const val PASSPHRASE = "synthetic-portable-fixture-passphrase"
         const val TITLE = "Synthetic APK upgrade record"
         const val BODY = "Synthetic content that must survive APK replacement"
     }

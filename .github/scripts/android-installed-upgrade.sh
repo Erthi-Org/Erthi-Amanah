@@ -55,11 +55,11 @@ test "$(git rev-parse HEAD)" = "$expected_commit"
 
 test -z "$(adb shell pm path "$package" | tr -d '\r')"
 adb install "$baseline" | tee "$report_dir/install-baseline.txt"
-adb install "$test_apk"
+adb install -t "$test_apk"
 
 run_phase() {
     adb shell am instrument -w -r \
-        -e class com.erthi.amanah.InstalledUpgradeTest \
+        -e class "com.erthi.amanah.InstalledUpgradeTest#preserveFixtureAcrossPackageReplacement" \
         -e upgradePhase "$1" "$test_package/androidx.test.runner.AndroidJUnitRunner" |
         tr -d '\r' | tee "$report_dir/$1.txt"
     grep -Fxq 'OK (1 test)' "$report_dir/$1.txt"
@@ -70,3 +70,6 @@ adb shell am force-stop "$package"
 adb install -r "$candidate" | tee "$report_dir/install-replacement.txt"
 grep -Fxq 'Success' "$report_dir/install-replacement.txt"
 run_phase verify
+if [ "$(adb shell getprop ro.build.version.sdk | tr -d '\r')" = 35 ]; then
+    bash .github/scripts/android-portable-evidence.sh export
+fi
