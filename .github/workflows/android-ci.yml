@@ -102,6 +102,7 @@ jobs:
           certs=$("$apksigner" verify --print-certs "$apk" 2>&1)
           echo "--- apksigner output ---"
           echo "$certs"
+          "$apksigner" verify --verbose --print-certs "$apk" > "$(dirname "$apk")/app-debug.signature.txt"
           echo "--- end output ---"
 
           # Robust extraction: matches both
@@ -146,6 +147,7 @@ jobs:
 
           bytes=$(stat --format='%s' "$apk")
           sha256=$(sha256sum "$apk" | cut -d ' ' -f1)
+          printf '%s  app-debug.apk\n' "$sha256" > "$(dirname "$apk")/SHA256SUMS"
           commit=$(git rev-parse HEAD)
           {
             printf 'commit=%s\n' "$commit"
@@ -183,6 +185,21 @@ jobs:
           path: |
             app/build/outputs/apk/debug/app-debug.apk
             app/build/outputs/apk/debug/app-debug.provenance.txt
+            app/build/outputs/apk/debug/app-debug.signature.txt
+            app/build/outputs/apk/debug/SHA256SUMS
+          retention-days: 30
+
+      - name: Inventory Debug runtime dependencies
+        run: ./gradlew :app:writeDebugDependencyEvidence --no-daemon
+
+      - name: Upload Debug dependency evidence
+        uses: actions/upload-artifact@v4
+        with:
+          name: debug-dependency-evidence
+          path: |
+            app/build/reports/dependency-evidence/
+            docs/LICENSE-COMPLIANCE.md
+          if-no-files-found: error
           retention-days: 30
 
       - name: Run Android lint

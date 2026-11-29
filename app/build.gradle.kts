@@ -163,3 +163,5 @@ dependencies {
     debugImplementation(libs.androidx.ui.tooling)
     debugImplementation(libs.androidx.ui.test.manifest)
 }
+
+apply(from = rootProject.file("gradle/dependency-evidence.gradle.kts"))
