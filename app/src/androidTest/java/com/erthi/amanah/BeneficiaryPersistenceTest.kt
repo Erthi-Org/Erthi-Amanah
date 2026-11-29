@@ -25,8 +25,8 @@ class BeneficiaryPersistenceTest {
         try {
             val dao = db.beneficiaryDao()
             val cipher = FieldCipher(CryptoManager())
-            val first = cipher.encrypt(BeneficiaryEntity(fullName = "Synthetic one", notes = "Fixture note"))
-            val second = cipher.encrypt(BeneficiaryEntity(fullName = "Synthetic two"))
+            val first = cipher.encrypt(BeneficiaryEntity(fullName = "Synthetic one", relation = "fixture", notes = "Fixture note"))
+            val second = cipher.encrypt(BeneficiaryEntity(fullName = "Synthetic two", relation = "fixture"))
             val firstId = dao.insertBeneficiary(first)
             val secondId = dao.insertBeneficiary(second)
             dao.updateWillPreference(firstId, true)

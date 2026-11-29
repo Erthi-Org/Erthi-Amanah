@@ -38,7 +38,7 @@ fun BeneficiariesScreen(
             contact = editing,
             onDismiss = { showAddDialog = false; contactToEdit = null },
             onConfirm = { name, relation, phone, email, isEmergency, onResult ->
-                val contact = editing ?: BeneficiaryEntity(fullName = name)
+                val contact = editing ?: BeneficiaryEntity(fullName = name, relation = relation)
                 viewModel.saveContact(
                     contact.copy(
                         fullName = name, relation = relation, phone = phone,
