@@ -51,7 +51,7 @@ Wasiyyati is a free, open-source Android app from ERTHI for personal wills, a pa
 
 ## Evidence and recovery
 
-[Requirements and verified scope](docs/FEATURE-PARITY.md) · [Acceptance and owner decisions](docs/ACCEPTANCE.md) · [Backup and restore formats](docs/BACKUP-FORMAT.md) · [Security](SECURITY.md) · [Privacy draft](PRIVACY.md)
+[User guide](docs/USER-GUIDE.md) · [Requirements and verified scope](docs/FEATURE-PARITY.md) · [Acceptance and owner decisions](docs/ACCEPTANCE.md) · [Backup and restore formats](docs/BACKUP-FORMAT.md) · [Security](SECURITY.md) · [Privacy draft](PRIVACY.md)
 
 ## Legal Notice
 

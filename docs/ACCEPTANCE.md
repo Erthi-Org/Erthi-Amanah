@@ -2,7 +2,7 @@
 
 ## الملخص التنفيذي | Executive summary
 
-وصيتي تطبيق Android محلي من مبادرة ERTHI لإدارة الوصايا والمرفقات والخزنة. مسودة PR #4 مخصصة للقبول الهندسي باستخدام بيانات اصطناعية. عند مرجع التحقق `98e55c9`، تحققت 9 بنود من 32. التغطية 26/32 (81.25%) والتحقق الهندسي 9/32 (28.13%). يعرض سجل التكامل والمصفوفة نتائج الدفعات اللاحقة حسب الـSHA. [المصفوفة](FEATURE-PARITY.md) · [مسودة طلب الدمج](https://github.com/Erthi-Org/Erthi-Amanah/pull/4)
+وصيتي تطبيق Android محلي من مبادرة ERTHI لإدارة الوصايا والمرفقات والخزنة. مسودة PR #4 مخصصة للقبول الهندسي باستخدام بيانات اصطناعية. التحقق الهندسي الحالي 10/32 (31.25%) والتغطية 27/32 (84.38%). يعرض سجل التكامل والمصفوفة نتائج الدفعات اللاحقة حسب الـSHA. [المصفوفة](FEATURE-PARITY.md) · [مسودة طلب الدمج](https://github.com/Erthi-Org/Erthi-Amanah/pull/4)
 
 Wasiyyati stores wills, attachments and vault entries locally by default. The verified baseline passed signed Debug APK replacement at versionCode 4 on API 26 and 35, and portable restore with a second API 35 emulator and reopen after reboot. Separate evidence is required for hardware, accessibility, independent review, and production authorization. [Baseline CI](https://github.com/Erthi-Org/Erthi-Amanah/actions/runs/46267172830) · [Release gates](RELEASE_GATES.md)
 

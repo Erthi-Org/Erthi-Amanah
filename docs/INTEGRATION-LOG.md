@@ -10,5 +10,9 @@
 | `8858018` | Corrected XML API compatibility. The GitHub runner produced the CycloneDX SBOM and license inventory. [Debug dependency evidence](https://github.com/Erthi-Org/Erthi-Amanah/actions/runs/46283585205/artifacts/15319291310) |
 | `502f53e` | Added PIN changes with reauthentication. Android instrumentation passed. Lint required translations into the additional supported locales, supplied in the next integration batch. [Android PIN and regression tests](https://github.com/Erthi-Org/Erthi-Amanah/actions/runs/46283675714/job/141411322271) |
 | `e2c2793` | Added a marked-sensitive clipboard entry with best-effort expiry, tightened FileProvider scope and addressed selected Lint findings. [Triage](LINT-TRIAGE.md) |
+| `5197c50` | Draft creation, update and search through the normal UI. Added localized strings for the app's supported languages and captured real Android screens. [Android evidence](https://github.com/Erthi-Org/Erthi-Amanah/actions/runs/46284393953/artifacts/15319747495) |
+| `d32a7c0` | First paired cold startup and PSS comparison, 30 Android 15 tests, 15 candidate screenshots and 181 Lint warnings. W26 moves to Partial. [Performance report](PERFORMANCE.md) · [Signed Debug package](https://github.com/Erthi-Org/Erthi-Amanah/actions/runs/46284499521/artifacts/15319088127) |
+| `4027777` / `b26a092` | Added beneficiary contact edits and independently updated local will preferences. Fixed missing required relationship constructor fields. The isolation test uses synthetic contacts. |
+| `c800813` | Audio recording now saves encrypted chunks with a Room will reference and opens existing recordings from the list. Added byte verification and corrupt-playback cleanup coverage. |
 
 The [release gates](RELEASE_GATES.md) and [acceptance packet](ACCEPTANCE.md) track external approvals and device work. Production distribution requires owner authorization.

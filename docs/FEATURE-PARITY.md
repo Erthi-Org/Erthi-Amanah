@@ -31,7 +31,7 @@ Verified requires the acceptance evidence for the stated scope. Implemented has 
 | W23 | Other officially supported cloud providers and adapter compatibility | Missing | Missing |
 | W24 | Approved branding, icon licensing, themes, and Arabic/English layout | Partial | Partial |
 | W25 | TalkBack, Switch Access, keyboard, font scale, contrast and sensitive semantics acceptance | Partial | Partial |
-| W26 | Comparable startup, memory, battery, backup/restore and UI performance benchmarks | Missing | Missing |
+| W26 | Comparable startup, memory, battery, backup/restore and UI performance benchmarks | Missing | Partial |
 | W27 | MASVS review with evidence and independent security assessment | Partial | Partial |
 | W28 | Static analysis findings triaged with security and correctness issues resolved | Partial | Partial |
 | W29 | Build, JVM, Android 15 checks, signed Debug APK and independently verifiable provenance | Verified | Verified |
@@ -46,3 +46,5 @@ The baseline at `eb75faf` has 7 Verified, 0 Implemented, 18 Partial, 3 Missing a
 - [Branch-push CI](https://github.com/Erthi-Org/Erthi-Amanah/actions/runs/46267172830) tested the branch head with Git tree `ee72a25f681ec927324d895003ac8902f363fb9b`. The parallel pull-request workflow skipped the emulator gates. The release-readiness job was skipped in both runs.
 
 At `287078c24d1eddfc058497921c8aa4570f1ab94b`, W04 was verified on API 35 through the synthetic historical BAK3 fixture. It authenticates a valid originating-key attachment and rejects damaged and foreign-key payloads before changing live data. The matrix now has **10 Verified, 0 Implemented, 16 Partial, 2 Missing and 4 Blocked**. Engineering verification is **10/32 (31.25%)**. Implementation coverage remains **26/32 (81.25%)**. [Android evidence](https://github.com/Erthi-Org/Erthi-Amanah/actions/runs/46282917551/job/141408941155) · [Integration log](INTEGRATION-LOG.md)
+
+W26 moved from Missing to Partial with the first paired startup and memory measurements at `d32a7c0a3ebe9751acdce1e364d8684b32f599ab`. The current count is **10 Verified, 0 Implemented, 17 Partial, 1 Missing and 4 Blocked**. Engineering verification is **10/32 (31.25%)** and implementation coverage is **27/32 (84.38%)**. [Performance evidence](PERFORMANCE.md)
