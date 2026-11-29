@@ -10,9 +10,11 @@ import android.util.Base64
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.room.withTransaction
+import com.erthi.amanah.data.backup.AndroidDocumentArchiveProvider
 import com.erthi.amanah.data.backup.BackupCrypto
 import com.erthi.amanah.data.backup.DriveBackupFile
 import com.erthi.amanah.data.backup.DriveBackupManager
+import com.erthi.amanah.data.backup.GoogleDriveArchiveProvider
 import com.erthi.amanah.data.backup.PortableBackupSeal
 import com.erthi.amanah.data.backup.RestoreFiles
 import com.erthi.amanah.data.db.ErthiDatabase
@@ -45,7 +47,6 @@ import java.io.DataInputStream
 import java.io.DataOutputStream
 import java.io.File
 import java.io.FileNotFoundException
-import java.io.IOException
 import java.nio.file.Files
 import java.nio.file.LinkOption.NOFOLLOW_LINKS
 import java.security.GeneralSecurityException
@@ -90,6 +91,9 @@ class BackupViewModel @Inject constructor(
     private val driveManager: DriveBackupManager,
     private val restoreJournalDao: RestoreJournalDao,
 ) : ViewModel() {
+
+    private val documentArchives = AndroidDocumentArchiveProvider(context)
+    private val driveArchives = GoogleDriveArchiveProvider(context, driveManager)
 
     val hasPendingRestore = restoreJournalDao.hasPendingRestore()
 
@@ -179,7 +183,7 @@ class BackupViewModel @Inject constructor(
         viewModelScope.launch {
             _state.value = BackupState.InProgress
             try {
-                val size = exportToDocument(uri, ::buildDeviceStreamingArchive)
+                val size = withExportArchive(::buildDeviceStreamingArchive) { documentArchives.write(uri, it) }
                 _state.value = BackupState.Success("✅ تم تصدير النسخة بنجاح — ${size / 1024} كيلوبايت")
             } catch (e: CancellationException) {
                 throw e
@@ -199,10 +203,8 @@ class BackupViewModel @Inject constructor(
         viewModelScope.launch {
             _state.value = BackupState.InProgress
             try {
-                val size = exportToDocument(uri) { file ->
-                    val salt = ByteArray(32).also { SecureRandom().nextBytes(it) }
-                    val key = BackupCrypto.pbkdf2Key(passphrase, salt)
-                    buildPortableStreamingArchive(key, salt, file)
+                val size = withExportArchive({ buildPortableArchive(passphrase, it) }) {
+                    documentArchives.write(uri, it)
                 }
                 _state.value = BackupState.Success("✅ تم تصدير النسخة المحمولة — ${size / 1024} كيلوبايت")
             } catch (e: CancellationException) {
@@ -215,31 +217,26 @@ class BackupViewModel @Inject constructor(
         }
     }
 
-    private suspend fun exportToDocument(uri: Uri, build: suspend (File) -> Unit): Long =
-        withContext(Dispatchers.IO) {
-            val archive = File.createTempFile("encrypted-backup-", ".tmp", context.cacheDir)
-            try {
-                build(archive)
-                val job = currentCoroutineContext()
-                job.ensureActive()
-                val output = context.contentResolver.openOutputStream(uri, "wt")
-                    ?: throw IOException("Document provider returned no output stream")
-                output.use {
-                    archive.inputStream().use { input ->
-                        val buffer = ByteArray(STREAM_COPY_BUF)
-                        while (true) {
-                            job.ensureActive()
-                            val count = input.read(buffer)
-                            if (count == -1) break
-                            it.write(buffer, 0, count)
-                        }
-                    }
-                }
-                archive.length()
-            } finally {
-                archive.delete()
-            }
+    private suspend fun withExportArchive(
+        build: suspend (File) -> Unit,
+        send: suspend (File) -> Unit,
+    ): Long = withContext(Dispatchers.IO) {
+        val archive = File.createTempFile("encrypted-backup-", ".tmp", context.cacheDir)
+        try {
+            build(archive)
+            currentCoroutineContext().ensureActive()
+            send(archive)
+            archive.length()
+        } finally {
+            archive.delete()
         }
+    }
+
+    private suspend fun buildPortableArchive(passphrase: String, archive: File) {
+        val salt = ByteArray(32).also { SecureRandom().nextBytes(it) }
+        val key = BackupCrypto.pbkdf2Key(passphrase, salt)
+        buildPortableStreamingArchive(key, salt, archive)
+    }
 
     fun exportDriveBackup(passphrase: String) {
         if (!CredentialMinimums.validNewBackupPassphrase(passphrase)) {
@@ -249,24 +246,18 @@ class BackupViewModel @Inject constructor(
         viewModelScope.launch {
             _driveState.value = DriveState.InProgress
             try {
-                val salt = ByteArray(32).also { SecureRandom().nextBytes(it) }
-                val key = BackupCrypto.pbkdf2Key(passphrase, salt)
-                val tmpFile = File(context.cacheDir, "drive_tmp_${System.currentTimeMillis()}")
-                try {
-                    withContext(Dispatchers.IO) { buildPortableStreamingArchive(key, salt, tmpFile) }
-                    val archiveSize = tmpFile.length()
-                    require(archiveSize <= MAX_DRIVE_UPLOAD_BYTES) {
-                        "حجم النسخة ${archiveSize / 1024 / 1024} ميجابايت يتجاوز حد الرفع (${MAX_DRIVE_UPLOAD_BYTES / 1024 / 1024} ميجابايت)"
-                    }
-                    val dateStr = SimpleDateFormat("yyyyMMdd_HHmm", Locale.getDefault()).format(Date())
-                    val driveFileId = driveManager.uploadBackupFile(tmpFile, "wasiyyati_drive_$dateStr.wasi5bak")
-                    _driveState.value = DriveState.Success("✅ تم رفع النسخة بنجاح إلى Google Drive ($driveFileId)")
-                    loadDriveBackups()
-                } finally {
-                    tmpFile.delete()
+                val date = SimpleDateFormat("yyyyMMdd_HHmm", Locale.getDefault()).format(Date())
+                withExportArchive({ buildPortableArchive(passphrase, it) }) {
+                    driveArchives.write("wasiyyati_drive_$date.wasi5bak", it)
                 }
-            } catch (e: Exception) {
-                _driveState.value = DriveState.Error("❌ فشل الرفع إلى Drive: ${e.localizedMessage}")
+                _driveState.value = DriveState.Success("✅ تم رفع النسخة إلى Google Drive")
+                loadDriveBackups()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: IllegalArgumentException) {
+                _driveState.value = DriveState.Error("❌ ${e.message}")
+            } catch (_: Exception) {
+                _driveState.value = DriveState.Error("❌ تعذّر رفع النسخة إلى Drive. تحقق من الاتصال والصلاحيات والمساحة.")
             }
         }
     }
@@ -277,30 +268,26 @@ class BackupViewModel @Inject constructor(
         viewModelScope.launch {
             _state.value = BackupState.InProgress
             try {
-                withContext(Dispatchers.IO) {
-                    val bis = context.contentResolver.openInputStream(uri)?.buffered()
-                        ?: throw IllegalStateException("لا يمكن قراءة الملف")
-                    DataInputStream(bis).use { din ->
-                        val magic9 = ByteArray(9).also { din.readFully(it) }
-                        val magic9Str = String(magic9, Charsets.UTF_8)
-                        val magic8Str = String(magic9, 0, 8, Charsets.UTF_8)
-                        when {
-                            magic9Str == WASI_BAK4_MAGIC -> restoreFromDeviceArchive(din)
-                            magic9Str == WASI_BAK3_MAGIC || magic9Str == PortableBackupSeal.MAGIC ->
-                                throw IllegalArgumentException("هذه نسخة محمولة. استخدم «استعادة نسخة محمولة».")
-                            magic8Str == "WASI_BAK" -> {
-                                // Last byte of magic9 is the first byte of the 4-byte ivLen
-                                val ivLen = ((magic9[8].toInt() and 0xFF) shl 24) or
-                                        ((din.read() and 0xFF) shl 16) or
-                                        ((din.read() and 0xFF) shl 8) or (din.read() and 0xFF)
-                                require(ivLen == 12) { "ترويسة التشفير غير صالحة" }
-                                val iv = ByteArray(12).also { din.readFully(it) }
-                                val ct = din.readBoundedBytes(MAX_LEGACY_ARCHIVE_BYTES)
-                                val plain = crypto.decrypt(CryptoManager.EncryptedData(iv, ct))
-                                restoreAllStaged(String(plain, Charsets.UTF_8), reEncrypt = false)
-                            }
-                            else -> throw IllegalArgumentException("الملف غير صالح أو تالف")
+                documentArchives.read(uri) { din ->
+                    val magic9 = ByteArray(9).also { din.readFully(it) }
+                    val magic9Str = String(magic9, Charsets.UTF_8)
+                    val magic8Str = String(magic9, 0, 8, Charsets.UTF_8)
+                    when {
+                        magic9Str == WASI_BAK4_MAGIC -> restoreFromDeviceArchive(din)
+                        magic9Str == WASI_BAK3_MAGIC || magic9Str == PortableBackupSeal.MAGIC ->
+                            throw IllegalArgumentException("هذه نسخة محمولة. استخدم «استعادة نسخة محمولة».")
+                        magic8Str == "WASI_BAK" -> {
+                            // Last byte of magic9 is the first byte of the 4-byte ivLen
+                            val ivLen = ((magic9[8].toInt() and 0xFF) shl 24) or
+                                    ((din.read() and 0xFF) shl 16) or
+                                    ((din.read() and 0xFF) shl 8) or (din.read() and 0xFF)
+                            require(ivLen == 12) { "ترويسة التشفير غير صالحة" }
+                            val iv = ByteArray(12).also { din.readFully(it) }
+                            val ct = din.readBoundedBytes(MAX_LEGACY_ARCHIVE_BYTES)
+                            val plain = crypto.decrypt(CryptoManager.EncryptedData(iv, ct))
+                            restoreAllStaged(String(plain, Charsets.UTF_8), reEncrypt = false)
                         }
+                        else -> throw IllegalArgumentException("الملف غير صالح أو تالف")
                     }
                 }
                 _state.value = BackupState.Success("✅ تمت الاستعادة بنجاح")
@@ -324,28 +311,7 @@ class BackupViewModel @Inject constructor(
         viewModelScope.launch {
             _state.value = BackupState.InProgress
             try {
-                withContext(Dispatchers.IO) {
-                    val bis = context.contentResolver.openInputStream(uri)?.buffered()
-                        ?: throw IllegalStateException("لا يمكن قراءة الملف")
-                    DataInputStream(bis).use { din ->
-                        val magic9 = ByteArray(9).also { din.readFully(it) }
-                        val magic9Str = String(magic9, Charsets.UTF_8)
-                        when (magic9Str) {
-                            WASI_BAK3_MAGIC -> restoreFromPortableArchive(din, passphrase, sealed = false)
-                            PortableBackupSeal.MAGIC -> restoreFromPortableArchive(din, passphrase, sealed = true)
-                            WASI_BAK2_MAGIC -> {
-                                val salt = ByteArray(32).also { din.readFully(it) }
-                                val iv = ByteArray(12).also { din.readFully(it) }
-                                val ct = din.readBoundedBytes(MAX_LEGACY_ARCHIVE_BYTES)
-                                val key = BackupCrypto.pbkdf2Key(passphrase, salt)
-                                val plain = try { BackupCrypto.decrypt(key, iv, ct) }
-                                catch (_: Exception) { throw IllegalArgumentException("كلمة المرور خاطئة أو الملف تالف") }
-                                restoreAllStaged(String(plain, Charsets.UTF_8), reEncrypt = true)
-                            }
-                            else -> throw IllegalArgumentException("ملف النسخة ليس نسخة محمولة صالحة")
-                        }
-                    }
-                }
+                documentArchives.read(uri) { restorePortableArchive(it, passphrase) }
                 _state.value = BackupState.Success("✅ تمت الاستعادة المحمولة بنجاح")
             } catch (e: CancellationException) {
                 throw e
@@ -366,41 +332,43 @@ class BackupViewModel @Inject constructor(
     fun importDriveBackup(fileId: String, passphrase: String) {
         viewModelScope.launch {
             _driveState.value = DriveState.InProgress
-            val tmpFile = File(context.cacheDir, "drive_import_${System.currentTimeMillis()}.tmp")
             try {
-                // Stream download to a bounded temp file — no full-archive ByteArray in memory.
-                withContext(Dispatchers.IO) {
-                    driveManager.downloadBackupToFile(fileId, tmpFile, MAX_DRIVE_DOWNLOAD_BYTES.toLong())
-                }
-                withContext(Dispatchers.IO) {
-                    DataInputStream(tmpFile.inputStream().buffered()).use { din ->
-                        val magic9 = ByteArray(9).also { din.readFully(it) }
-                        when (String(magic9, Charsets.UTF_8)) {
-                            WASI_BAK3_MAGIC -> restoreFromPortableArchive(din, passphrase, sealed = false)
-                            PortableBackupSeal.MAGIC -> restoreFromPortableArchive(din, passphrase, sealed = true)
-                            WASI_BAK2_MAGIC -> {
-                                val salt = ByteArray(32).also { din.readFully(it) }
-                                val iv = ByteArray(12).also { din.readFully(it) }
-                                val ct = din.readBoundedBytes(MAX_LEGACY_ARCHIVE_BYTES)
-                                val key = BackupCrypto.pbkdf2Key(passphrase, salt)
-                                val plain = try { BackupCrypto.decrypt(key, iv, ct) }
-                                catch (_: Exception) { throw IllegalArgumentException("كلمة المرور خاطئة أو الملف تالف") }
-                                restoreAllStaged(String(plain, Charsets.UTF_8), reEncrypt = true)
-                            }
-                            else -> throw IllegalArgumentException("ملف النسخة تالف أو غير صالح")
-                        }
-                    }
-                }
+                driveArchives.read(fileId) { restorePortableArchive(it, passphrase) }
                 _driveState.value = DriveState.Success("✅ تمت الاستعادة من Google Drive بنجاح")
             } catch (e: CancellationException) {
                 throw e
             } catch (e: IllegalArgumentException) {
                 _driveState.value = DriveState.Error("❌ ${e.message}")
-            } catch (e: Exception) {
-                _driveState.value = DriveState.Error("❌ فشل الاستعادة من Drive: ${e.localizedMessage}")
-            } finally {
-                tmpFile.delete()
+            } catch (e: LegacyDocumentKeyException) {
+                _driveState.value = DriveState.Error(requireNotNull(e.message))
+            } catch (_: Exception) {
+                _driveState.value = DriveState.Error("❌ تعذّرت الاستعادة من Drive. تحقق من الاتصال والصلاحيات والنسخة.")
             }
+        }
+    }
+
+    private suspend fun restorePortableArchive(input: DataInputStream, passphrase: String) {
+        val magic = ByteArray(9).also(input::readFully).toString(Charsets.US_ASCII)
+        when (magic) {
+            WASI_BAK3_MAGIC -> restoreFromPortableArchive(input, passphrase, sealed = false)
+            PortableBackupSeal.MAGIC -> restoreFromPortableArchive(input, passphrase, sealed = true)
+            WASI_BAK2_MAGIC -> {
+                val salt = ByteArray(32).also(input::readFully)
+                val iv = ByteArray(12).also(input::readFully)
+                val ciphertext = input.readBoundedBytes(MAX_LEGACY_ARCHIVE_BYTES)
+                val key = BackupCrypto.pbkdf2Key(passphrase, salt)
+                val plaintext = try {
+                    BackupCrypto.decrypt(key, iv, ciphertext)
+                } catch (_: GeneralSecurityException) {
+                    throw IllegalArgumentException("كلمة المرور خاطئة أو الملف تالف")
+                }
+                try {
+                    restoreAllStaged(plaintext.toString(Charsets.UTF_8), reEncrypt = true)
+                } finally {
+                    plaintext.fill(0)
+                }
+            }
+            else -> throw IllegalArgumentException("ملف النسخة ليس نسخة محمولة صالحة")
         }
     }
 
@@ -1421,7 +1389,5 @@ class BackupViewModel @Inject constructor(
         const val MAX_LEGACY_ARCHIVE_BYTES = 200 * 1024 * 1024  // 200 MB legacy BAK/BAK2
         const val MAX_LEGACY_SINGLE_BLOCK_BYTES = 200 * 1024 * 1024L
         const val MAX_AUDIO_FILE_BYTES = 100 * 1024 * 1024L    // 100 MB per audio (voice memos)
-        const val MAX_DRIVE_UPLOAD_BYTES = 500 * 1024 * 1024L  // 500 MB Drive upload limit
-        const val MAX_DRIVE_DOWNLOAD_BYTES = 500 * 1024 * 1024 // 500 MB Drive download limit
     }
 }

@@ -28,7 +28,7 @@ Verified requires the acceptance evidence for the stated scope. Implemented has 
 | W20 | Production posthumous disclosure with approved legal, scholarly and technical controls | Blocked | Blocked |
 | W21 | Audio and video wills with recording, playback, lifecycle and encrypted restore | Partial | Partial |
 | W22 | Google Drive client-side encrypted backup and real provider acceptance | Partial | Partial |
-| W23 | Other officially supported cloud providers and adapter compatibility | Missing | Missing |
+| W23 | Other officially supported cloud providers and adapter compatibility | Missing | Partial |
 | W24 | Approved branding, icon licensing, themes, and Arabic/English layout | Partial | Partial |
 | W25 | TalkBack, Switch Access, keyboard, font scale, contrast and sensitive semantics acceptance | Partial | Partial |
 | W26 | Comparable startup, memory, battery, backup/restore and UI performance benchmarks | Missing | Partial |
@@ -47,4 +47,6 @@ The baseline at `eb75faf` has 7 Verified, 0 Implemented, 18 Partial, 3 Missing a
 
 At `287078c24d1eddfc058497921c8aa4570f1ab94b`, W04 was verified on API 35 through the synthetic historical BAK3 fixture. It authenticates a valid originating-key attachment and rejects damaged and foreign-key payloads before changing live data. The matrix now has **10 Verified, 0 Implemented, 16 Partial, 2 Missing and 4 Blocked**. Engineering verification is **10/32 (31.25%)**. Implementation coverage remains **26/32 (81.25%)**. [Android evidence](https://github.com/Erthi-Org/Erthi-Amanah/actions/runs/46282917551/job/141408941155) · [Integration log](INTEGRATION-LOG.md)
 
-W26 moved from Missing to Partial with the first paired startup and memory measurements at `d32a7c0a3ebe9751acdce1e364d8684b32f599ab`. The current count is **10 Verified, 0 Implemented, 17 Partial, 1 Missing and 4 Blocked**. Engineering verification is **10/32 (31.25%)** and implementation coverage is **27/32 (84.38%)**. [Performance evidence](PERFORMANCE.md)
+W26 moved from Missing to Partial with the first paired startup and memory measurements at `d32a7c0a3ebe9751acdce1e364d8684b32f599ab`. That evidence gave **10 Verified, 0 Implemented, 17 Partial, 1 Missing and 4 Blocked**. Engineering verification is **10/32 (31.25%)** and implementation coverage is **27/32 (84.38%)**. [Performance evidence](PERFORMANCE.md)
+
+W23 moves to Partial with the common archive transfer interface and its Android document and Google Drive adapters. Native third-party integrations and approval with actual providers remain open. The current matrix has **10 Verified, 0 Implemented, 18 Partial, 0 Missing and 4 Blocked**. Engineering verification is **10/32 (31.25%)** and implementation coverage is **28/32 (87.50%)**. [Provider status](CLOUD-PROVIDERS.md)

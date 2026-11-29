@@ -28,7 +28,7 @@ The development candidate is reviewed in [PR #4](https://github.com/Erthi-Org/Er
 | Recovery | Kill the process during staging, after journal insertion, between attachment moves and on either side of the Room commit. Reopen and compare database values and attachment digests against the original or restored fixture as appropriate. Repeat with actual storage exhaustion, provider revocation and reboot. The Android suite exercises a missing source through FileProvider. Actual URI grant revocation, out-of-space, and process-kill and reboot acceptance remain open for W06 and W07. |
 | Authentication | Validate enrolled biometrics, enrollment changes, key invalidation, PIN fallback and lockout after real reboot on hardware. PIN change reauthenticates the current PIN and saves the new verifier and envelope atomically. Exercise lockout, process restart and device reboot on hardware. |
 | Accessibility and performance | Run TalkBack, Switch Access, keyboard, large fonts and protected semantics checks on devices. Capture comparable startup, memory, frame and backup timing. |
-| Cloud | Provider-specific OAuth, revocation, quota and retry acceptance requires approved accounts and fixtures. |
+| Cloud | Provider-specific OAuth, revocation, quota and retry acceptance requires approved accounts and fixtures. [Provider status](CLOUD-PROVIDERS.md) |
 | Security and licensing | Complete independent security review, bundled asset/notice review and privacy policy approval. |
 | Posthumous disclosure | Production access remains gated on the owner’s legal, scholarly, security and identity-verification approval. |
 | Signing and distribution | Owner-approved release signing, distribution and publication. The unsigned main-only build job is separate from these approvals. |

@@ -2,7 +2,7 @@
 
 ## الملخص التنفيذي | Executive summary
 
-وصيتي تطبيق Android محلي من مبادرة ERTHI لإدارة الوصايا والمرفقات والخزنة. مسودة PR #4 مخصصة للقبول الهندسي باستخدام بيانات اصطناعية. التحقق الهندسي الحالي 10/32 (31.25%) والتغطية 27/32 (84.38%). يعرض سجل التكامل والمصفوفة نتائج الدفعات اللاحقة حسب الـSHA. [المصفوفة](FEATURE-PARITY.md) · [مسودة طلب الدمج](https://github.com/Erthi-Org/Erthi-Amanah/pull/4)
+وصيتي تطبيق Android محلي من مبادرة ERTHI لإدارة الوصايا والمرفقات والخزنة. مسودة PR #4 مخصصة للقبول الهندسي باستخدام بيانات اصطناعية. التحقق الهندسي الحالي 10/32 (31.25%) والتغطية 28/32 (87.50%). يعرض سجل التكامل والمصفوفة نتائج الدفعات اللاحقة حسب الـSHA. [المصفوفة](FEATURE-PARITY.md) · [مسودة طلب الدمج](https://github.com/Erthi-Org/Erthi-Amanah/pull/4)
 
 Wasiyyati stores wills, attachments and vault entries locally by default. The verified baseline passed signed Debug APK replacement at versionCode 4 on API 26 and 35, and portable restore with a second API 35 emulator and reopen after reboot. Separate evidence is required for hardware, accessibility, independent review, and production authorization. [Baseline CI](https://github.com/Erthi-Org/Erthi-Amanah/actions/runs/46267172830) · [Release gates](RELEASE_GATES.md)
 
@@ -74,4 +74,4 @@ A production design needs a jurisdiction-specific definition of legal authority 
 - Record reviewer identity, scope, findings and retest results. Record accepted residual risks and input from physical-device, accessibility, privacy, legal and religious reviewers.
 - After approval, use the authorized release signing process and verify both APK and AAB outputs. Archive release notes, checksum, SBOM, migration, performance, accessibility and security reports. Obtain explicit publication authorization for the proposed channel.
 
-[Testing](../TESTING.md) · [Licenses](LICENSE-COMPLIANCE.md) · [Google Drive setup](GOOGLE_DRIVE_SETUP.md)
+[Testing](../TESTING.md) · [Licenses](LICENSE-COMPLIANCE.md) · [Cloud providers](CLOUD-PROVIDERS.md)
