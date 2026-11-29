@@ -9,7 +9,7 @@ Wasiyyati stores wills, attachments and vault entries locally by default. The ve
 | Evidence dimension | Status and scope |
 | --- | --- |
 | Code complete | Tracked per requirement and commit in the matrix |
-| Engineering verified | 9/32 at the baseline. Later evidence applies to its recorded tree |
+| Engineering verified | 10/32 through the W04 API 35 evidence at `287078c`. Each result applies to its recorded tree |
 | Cryptography verified | W08 primitive and regression scope. Hardware key assurance remains open |
 | Data recovery verified | W05 emulator scope, including independent Keystores and reboot after restore |
 | Independent security / physical devices / accessibility | External acceptance pending |

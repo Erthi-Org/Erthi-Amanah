@@ -4,12 +4,12 @@ The original 32-row matrix and its identifiers were absent from the published br
 
 Verified requires the acceptance evidence for the stated scope. Implemented has code or automation and awaits its acceptance result. Partial covers a subset of the requirement. Missing has no implementation evidence. Blocked requires an external integration, device, approval, or policy decision.
 
-| ID | Requirement and acceptance evidence | Baseline at eb75faf | Status at 98e55c9 |
+| ID | Requirement and acceptance evidence | Baseline at eb75faf | Published engineering evidence |
 | --- | --- | --- | --- |
 | W01 | In-place replacement of a trusted signed Debug APK on API 26 and 35, retaining records, settings, PIN and keys | Missing | Verified |
 | W02 | Room 1→2, 1→3 and 2→3 with schema and record preservation | Verified | Verified |
 | W03 | Local encrypted archive parse, export and restore across supported format versions using real fixtures | Partial | Partial |
-| W04 | Unreadable legacy BAK3 attachment rejected before restore commits | Partial | Partial |
+| W04 | Unreadable legacy BAK3 attachment rejected before restore commits | Partial | Verified |
 | W05 | Portable restore between two independent Android instances, including decrypted attachment bytes and restart | Partial | Verified |
 | W06 | Restore journal recovery for interrupted publication, including corrupt metadata and correct file ownership | Partial | Partial |
 | W07 | Storage full, cancellation, revoked file access and device reboot exercised with consistent data | Partial | Partial |
@@ -44,3 +44,5 @@ The baseline at `eb75faf` has 7 Verified, 0 Implemented, 18 Partial, 3 Missing a
 - W01 is Verified for the signed Debug APK replacement on [API 26](https://github.com/Erthi-Org/Erthi-Amanah/actions/runs/46267172830/job/141361436184) and [API 35](https://github.com/Erthi-Org/Erthi-Amanah/actions/runs/46267172830/job/141361436181). Both APKs used versionCode 4. Higher-versionCode and distribution-signed hardware upgrades remain release gates.
 - W05 is Verified for the [API 35 portable restore](https://github.com/Erthi-Org/Erthi-Amanah/actions/runs/46267172830/job/141361436181) on two independent emulators, including integrity rejection and successful reopen after reboot. Physical-device acceptance remains open.
 - [Branch-push CI](https://github.com/Erthi-Org/Erthi-Amanah/actions/runs/46267172830) tested the branch head with Git tree `ee72a25f681ec927324d895003ac8902f363fb9b`. The parallel pull-request workflow skipped the emulator gates. The release-readiness job was skipped in both runs.
+
+At `287078c24d1eddfc058497921c8aa4570f1ab94b`, W04 was verified on API 35 through the synthetic historical BAK3 fixture. It authenticates a valid originating-key attachment and rejects damaged and foreign-key payloads before changing live data. The matrix now has **10 Verified, 0 Implemented, 16 Partial, 2 Missing and 4 Blocked**. Engineering verification is **10/32 (31.25%)**. Implementation coverage remains **26/32 (81.25%)**. [Android evidence](https://github.com/Erthi-Org/Erthi-Amanah/actions/runs/46282917551/job/141408941155) · [Integration log](INTEGRATION-LOG.md)

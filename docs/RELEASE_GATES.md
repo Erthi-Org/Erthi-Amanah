@@ -9,7 +9,7 @@ The development candidate is reviewed in [PR #4](https://github.com/Erthi-Org/Er
 - The stable Debug-signed test APK runs only inside the job. Published evidence contains verification logs and the ordinary Debug artifact. Production signing uses its own approval and certificate.
 - New restore sessions use unique attachment destinations. Room changes and journal removal commit together after attachment placement and directory sync. If interrupted before that commit, recovery validates all destinations, then removes only incoming files owned by that session. Existing post-commit journals still use the original replay path. Malformed metadata and unexpected file content retain the journal for investigation.
 
-- New portable exports use BAK5. Check wrong-passphrase, footer tampering, truncation, trailing bytes and successful import across independent Keystores. A synthetic BAK3 fixture derived from the checked-in historical writer exercises valid legacy attachments, damage and unavailable keys through an Android FileProvider. Acceptance still requires the resulting Android run, other historical fixtures, and provider-side interruption testing for W03.
+- New portable exports use BAK5. Check wrong-passphrase, footer tampering, truncation, trailing bytes and successful import across independent Keystores. A synthetic BAK3 fixture derived from the checked-in historical writer exercises valid legacy attachments, damage and unavailable keys through an Android FileProvider. W04 passed at `287078c`. Other historical fixtures and provider-side interruption testing remain open for W03. [Android evidence](https://github.com/Erthi-Org/Erthi-Amanah/actions/runs/46282917551/job/141408941155)
 
 ## Open acceptance criteria
 
