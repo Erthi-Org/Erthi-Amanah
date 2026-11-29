@@ -13,6 +13,7 @@ import androidx.room.withTransaction
 import com.erthi.amanah.data.backup.BackupCrypto
 import com.erthi.amanah.data.backup.DriveBackupFile
 import com.erthi.amanah.data.backup.DriveBackupManager
+import com.erthi.amanah.data.backup.PortableBackupSeal
 import com.erthi.amanah.data.backup.RestoreFiles
 import com.erthi.amanah.data.db.ErthiDatabase
 import com.erthi.amanah.data.db.dao.*
@@ -202,7 +203,7 @@ class BackupViewModel @Inject constructor(
             try {
                 val salt = ByteArray(32).also { SecureRandom().nextBytes(it) }
                 val key = BackupCrypto.pbkdf2Key(passphrase, salt)
-                val tmpFile = File(context.cacheDir, "bak3_tmp_${System.currentTimeMillis()}")
+                val tmpFile = File(context.cacheDir, "portable_backup_${System.currentTimeMillis()}")
                 try {
                     withContext(Dispatchers.IO) { buildPortableStreamingArchive(key, salt, tmpFile) }
                     context.contentResolver.openOutputStream(uri)
@@ -236,7 +237,7 @@ class BackupViewModel @Inject constructor(
                         "حجم النسخة ${archiveSize / 1024 / 1024} ميجابايت يتجاوز حد الرفع (${MAX_DRIVE_UPLOAD_BYTES / 1024 / 1024} ميجابايت)"
                     }
                     val dateStr = SimpleDateFormat("yyyyMMdd_HHmm", Locale.getDefault()).format(Date())
-                    val driveFileId = driveManager.uploadBackupFile(tmpFile, "wasiyyati_drive_$dateStr.wasi3bak")
+                    val driveFileId = driveManager.uploadBackupFile(tmpFile, "wasiyyati_drive_$dateStr.wasi5bak")
                     _driveState.value = DriveState.Success("✅ تم رفع النسخة بنجاح إلى Google Drive ($driveFileId)")
                     loadDriveBackups()
                 } finally {
@@ -263,7 +264,7 @@ class BackupViewModel @Inject constructor(
                         val magic8Str = String(magic9, 0, 8, Charsets.UTF_8)
                         when {
                             magic9Str == WASI_BAK4_MAGIC -> restoreFromDeviceArchive(din)
-                            magic9Str == WASI_BAK3_MAGIC ->
+                            magic9Str == WASI_BAK3_MAGIC || magic9Str == PortableBackupSeal.MAGIC ->
                                 throw IllegalArgumentException("هذه نسخة محمولة. استخدم «استعادة نسخة محمولة».")
                             magic8Str == "WASI_BAK" -> {
                                 // Last byte of magic9 is the first byte of the 4-byte ivLen
@@ -302,7 +303,8 @@ class BackupViewModel @Inject constructor(
                         val magic9 = ByteArray(9).also { din.readFully(it) }
                         val magic9Str = String(magic9, Charsets.UTF_8)
                         when (magic9Str) {
-                            WASI_BAK3_MAGIC -> restoreFromPortableArchive(din, passphrase)
+                            WASI_BAK3_MAGIC -> restoreFromPortableArchive(din, passphrase, sealed = false)
+                            PortableBackupSeal.MAGIC -> restoreFromPortableArchive(din, passphrase, sealed = true)
                             WASI_BAK2_MAGIC -> {
                                 val salt = ByteArray(32).also { din.readFully(it) }
                                 val iv = ByteArray(12).also { din.readFully(it) }
@@ -340,7 +342,8 @@ class BackupViewModel @Inject constructor(
                     DataInputStream(tmpFile.inputStream().buffered()).use { din ->
                         val magic9 = ByteArray(9).also { din.readFully(it) }
                         when (String(magic9, Charsets.UTF_8)) {
-                            WASI_BAK3_MAGIC -> restoreFromPortableArchive(din, passphrase)
+                            WASI_BAK3_MAGIC -> restoreFromPortableArchive(din, passphrase, sealed = false)
+                            PortableBackupSeal.MAGIC -> restoreFromPortableArchive(din, passphrase, sealed = true)
                             WASI_BAK2_MAGIC -> {
                                 val salt = ByteArray(32).also { din.readFully(it) }
                                 val iv = ByteArray(12).also { din.readFully(it) }
@@ -379,10 +382,11 @@ class BackupViewModel @Inject constructor(
         val documents = documentDao.getAllDocuments().first()
         val vaultItems = vaultItemDao.getAllItems().first()
         val mediaFiles = mutableListOf<MediaFile>()
-        val metaJson = buildMetadataJsonV3(
+        val metaJson = buildStreamingMetadata(
             wills, debts, assets, entrusted, beneficiaries,
             digitalAccounts, documents, vaultItems, mediaFiles, portable = false,
         )
+        require(mediaFiles.size <= MAX_ARCHIVE_FILE_COUNT) { "عدد المرفقات يتجاوز الحد المسموح به" }
         val metaBytes = metaJson.toByteArray(Charsets.UTF_8)
         require(metaBytes.size <= MAX_METADATA_BYTES) { "حجم بيانات التعريف يتجاوز الحد" }
         val encMeta = crypto.encrypt(metaBytes)
@@ -411,34 +415,36 @@ class BackupViewModel @Inject constructor(
         val documents = documentDao.getAllDocuments().first()
         val vaultItems = vaultItemDao.getAllItems().first()
         val mediaFiles = mutableListOf<MediaFile>()
-        val metaJson = buildMetadataJsonV3(
+        val metaJson = buildStreamingMetadata(
             wills, debts, assets, entrusted, beneficiaries,
             digitalAccounts, documents, vaultItems, mediaFiles, portable = true,
         )
+        require(mediaFiles.size <= MAX_ARCHIVE_FILE_COUNT) { "عدد المرفقات يتجاوز الحد المسموح به" }
         val metaBytes = metaJson.toByteArray(Charsets.UTF_8)
         require(metaBytes.size <= MAX_METADATA_BYTES) { "حجم بيانات التعريف يتجاوز الحد" }
         val (metaIv, metaCt) = BackupCrypto.encrypt(key, metaBytes)
-        DataOutputStream(tmpFile.outputStream().buffered()).use { out ->
-            out.write(WASI_BAK3_MAGIC.toByteArray(Charsets.UTF_8))
-            out.write(salt)
-            out.write(metaIv)
-            out.writeInt(metaCt.size)
-            out.write(metaCt)
-            out.writeInt(mediaFiles.size)
-            for (mf in mediaFiles) {
-                val idBytes = mf.fileId.toByteArray(Charsets.UTF_8)
-                out.writeShort(idBytes.size)
-                out.write(idBytes)
-                when (mf.type) {
-                    MediaType.AUDIO -> exportAudioToPortableArchive(mf.file, key, out)
-                    MediaType.VIDEO -> exportVideoToPortableArchive(mf.file, key, out)
-                    MediaType.DOCUMENT -> exportDocumentToPortableArchive(mf.file, key, out)
+        DataOutputStream(tmpFile.outputStream().buffered()).use { output ->
+            PortableBackupSeal.write(output, key) { out ->
+                out.write(salt)
+                out.write(metaIv)
+                out.writeInt(metaCt.size)
+                out.write(metaCt)
+                out.writeInt(mediaFiles.size)
+                for (mf in mediaFiles) {
+                    val idBytes = mf.fileId.toByteArray(Charsets.UTF_8)
+                    out.writeShort(idBytes.size)
+                    out.write(idBytes)
+                    when (mf.type) {
+                        MediaType.AUDIO -> exportAudioToPortableArchive(mf.file, key, out)
+                        MediaType.VIDEO -> exportVideoToPortableArchive(mf.file, key, out)
+                        MediaType.DOCUMENT -> exportDocumentToPortableArchive(mf.file, key, out)
+                    }
                 }
             }
         }
     }
 
-    private fun buildMetadataJsonV3(
+    private fun buildStreamingMetadata(
         wills: List<WillEntity>,
         debts: List<DebtEntity>,
         assets: List<AssetEntity>,
@@ -451,7 +457,7 @@ class BackupViewModel @Inject constructor(
         portable: Boolean,
     ): String {
         return JSONObject().apply {
-            put("version", 3)
+            put("version", if (portable) 5 else 3)
             if (portable) {
                 put("portableDocumentsPlaintext", true)
                 put("portableWillContentPlaintext", true)
@@ -466,19 +472,17 @@ class BackupViewModel @Inject constructor(
                     put("createdAt", w.createdAt); put("legalDisclaimer", w.legalDisclaimer)
                     w.audioPath?.let { path ->
                         val f = File(path)
-                        if (f.exists()) {
-                            val fid = "audio_will_$i"
-                            put("audioFileId", fid)
-                            mediaFiles.add(MediaFile(fid, f, MediaType.AUDIO))
-                        }
+                        require(f.isFile) { "ملف مرفق غير متاح للنسخ الاحتياطي" }
+                        val fid = "audio_will_$i"
+                        put("audioFileId", fid)
+                        mediaFiles.add(MediaFile(fid, f, MediaType.AUDIO))
                     }
                     w.videoPath?.let { path ->
                         val f = File(path)
-                        if (f.exists()) {
-                            val fid = "video_will_$i"
-                            put("videoFileId", fid)
-                            mediaFiles.add(MediaFile(fid, f, MediaType.VIDEO))
-                        }
+                        require(f.isFile) { "ملف مرفق غير متاح للنسخ الاحتياطي" }
+                        val fid = "video_will_$i"
+                        put("videoFileId", fid)
+                        mediaFiles.add(MediaFile(fid, f, MediaType.VIDEO))
                     }
                 }
             }))
@@ -493,11 +497,11 @@ class BackupViewModel @Inject constructor(
                     put("mimeType", doc.mimeType); put("notes", doc.notes)
                     if (doc.filePath.isNotEmpty()) {
                         val f = File(doc.filePath)
-                        if (f.exists()) {
-                            val fid = "doc_$i"
-                            put("fileId", fid); put("fileName", f.name)
-                            mediaFiles.add(MediaFile(fid, f, MediaType.DOCUMENT))
-                        }
+                        require(f.isFile) { "ملف مرفق غير متاح للنسخ الاحتياطي" }
+                        val fid = "doc_$i"
+                        put("fileId", fid)
+                        put("fileName", f.name)
+                        mediaFiles.add(MediaFile(fid, f, MediaType.DOCUMENT))
                     }
                 }
             }))
@@ -524,27 +528,26 @@ class BackupViewModel @Inject constructor(
 
     private fun exportFileToDeviceArchive(file: File, out: DataOutputStream) {
         val fileSize = file.length()
-        val chunkCount = ((fileSize + BACKUP_CHUNK_SIZE - 1) / BACKUP_CHUNK_SIZE).toInt().coerceAtLeast(1)
-        out.writeInt(chunkCount)
+        require(fileSize > 0) { "ملف مرفق فارغ" }
+        require(fileSize <= MAX_CHUNK_COUNT.toLong() * BACKUP_CHUNK_SIZE) {
+            "ملف مرفق يتجاوز الحد المسموح به"
+        }
+        val chunkCount = (fileSize + BACKUP_CHUNK_SIZE - 1) / BACKUP_CHUNK_SIZE
+        out.writeInt(chunkCount.toInt())
         val buf = ByteArray(BACKUP_CHUNK_SIZE)
-        file.inputStream().buffered().use { ins ->
+        DataInputStream(file.inputStream().buffered()).use { ins ->
             var remaining = fileSize
             while (remaining > 0) {
                 val toRead = minOf(BACKUP_CHUNK_SIZE.toLong(), remaining).toInt()
-                var read = 0
-                while (read < toRead) {
-                    val r = ins.read(buf, read, toRead - read)
-                    if (r == -1) break
-                    read += r
-                }
-                out.writeInt(read)
-                out.write(buf, 0, read)
-                remaining -= read
+                ins.readFully(buf, 0, toRead)
+                out.writeInt(toRead)
+                out.write(buf, 0, toRead)
+                remaining -= toRead
             }
         }
     }
 
-    // ── BAK3 export helpers ───────────────────────────────────────────────
+    // ── Portable export helpers ───────────────────────────────────────────────
 
     private fun exportAudioToPortableArchive(audioFile: File, key: SecretKeySpec, out: DataOutputStream) {
         val fileSize = audioFile.length()
@@ -621,7 +624,9 @@ class BackupViewModel @Inject constructor(
         // WASI_DOC format: magic(8:"WASI_DOC") + iv(12) + GCM-ciphertext (device-bound).
         // We must decrypt to plaintext before PBKDF2-encrypting so the destination device
         // can re-encrypt under its own Keystore key on import (cross-device restore fix).
-        val docBytes = docFile.readBytes()
+        val docBytes = DataInputStream(docFile.inputStream().buffered()).use { input ->
+            input.readBoundedBytes((DocumentEncryption.MAX_BYTES + DocumentEncryption.ENVELOPE_OVERHEAD).toInt())
+        }
         val magicBytes = "WASI_DOC".toByteArray(Charsets.US_ASCII)
         require(docBytes.size >= magicBytes.size + 12 + 1) { "Malformed WASI_DOC: too short" }
         require(docBytes.copyOfRange(0, magicBytes.size).contentEquals(magicBytes)) {
@@ -658,7 +663,7 @@ class BackupViewModel @Inject constructor(
     private suspend fun restoreFromDeviceArchive(din: DataInputStream) {
         val metaIv = ByteArray(12); din.readFully(metaIv)
         val metaCtLen = din.readInt()
-        require(metaCtLen in 1..MAX_METADATA_BYTES) { "حجم بيانات التعريف غير صالح" }
+        require(metaCtLen in 16..(MAX_METADATA_BYTES + 16)) { "حجم بيانات التعريف غير صالح" }
         val metaCt = ByteArray(metaCtLen); din.readFully(metaCt)
         val metaBytes = crypto.decrypt(CryptoManager.EncryptedData(metaIv, metaCt))
         val metaJson = JSONObject(String(metaBytes, Charsets.UTF_8))
@@ -706,18 +711,22 @@ class BackupViewModel @Inject constructor(
         }
     }
 
-    // ── BAK3 restore (streaming) ──────────────────────────────────────────
+    // ── BAK3/BAK5 restore (streaming) ──────────────────────────────────────────
 
-    private suspend fun restoreFromPortableArchive(din: DataInputStream, passphrase: String) {
+    private suspend fun restoreFromPortableArchive(input: DataInputStream, passphrase: String, sealed: Boolean) {
+        val seal = if (sealed) PortableBackupSeal.Reader(input) else null
+        val din = seal?.body ?: input
         val salt = ByteArray(32); din.readFully(salt)
         val metaIv = ByteArray(12); din.readFully(metaIv)
         val metaCtLen = din.readInt()
-        require(metaCtLen in 1..MAX_METADATA_BYTES) { "حجم بيانات التعريف غير صالح" }
+        require(metaCtLen in 16..(MAX_METADATA_BYTES + 16)) { "حجم بيانات التعريف غير صالح" }
         val metaCt = ByteArray(metaCtLen); din.readFully(metaCt)
         val key = BackupCrypto.pbkdf2Key(passphrase, salt)
         val metaBytes = try { BackupCrypto.decrypt(key, metaIv, metaCt) }
         catch (_: Exception) { throw IllegalArgumentException("كلمة المرور خاطئة أو الملف تالف") }
         val metaJson = JSONObject(String(metaBytes, Charsets.UTF_8))
+        val expectedVersion = if (sealed) 5 else 3
+        require(metaJson.optInt("version") == expectedVersion) { "إصدار الأرشيف غير مدعوم" }
         val declaredPlaintext = metaJson.optBoolean("portableDocumentsPlaintext", false)
         val sessionId = RestoreFiles.ROLLBACK_SESSION_PREFIX + UUID.randomUUID()
         val stagingDir = Files.createDirectory(File(context.filesDir, "restore_staging_$sessionId").toPath()).toFile()
@@ -743,8 +752,10 @@ class BackupViewModel @Inject constructor(
                 }
                 stagedByFileId[fileId] = stagingFile
             }
-            require(din.read() == -1) { "Trailing archive data" }
+            if (seal != null) seal.verify(key)
+            else require(din.read() == -1) { "بيانات زائدة في نهاية الأرشيف" }
             buildStagedFilesFromStreamingMetadata(metaJson, stagedByFileId, stagedFiles)
+            require(stagedFiles.size == fileCount) { "ملفات الأرشيف لا تطابق بياناته الوصفية" }
             journalOwned = true
             restoreAllStagedWithJournal(metaJson, sessionId, stagingDir, stagedFiles, reEncrypt = true)
         } catch (e: Exception) {

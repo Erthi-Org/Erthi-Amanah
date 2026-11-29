@@ -173,7 +173,7 @@ fun BackupScreen(
             SectionLabel("نسخة مشفرة بكلمة مرور")
             BackupInfoCard(Icons.Default.VpnKey, "التشفير", "AES-256-GCM + PBKDF2-SHA256 (310,000 تكرار) — محمية بكلمة مرور", GoldAccent)
             Button(
-                onClick = { exportPortableLauncher.launch("wasiyyati_portable_$dateStr.wasi2bak") },
+                onClick = { exportPortableLauncher.launch("wasiyyati_portable_$dateStr.wasi5bak") },
                 modifier = Modifier.fillMaxWidth().height(52.dp),
                 shape = RoundedCornerShape(26.dp),
                 colors = ButtonDefaults.buttonColors(containerColor = GoldAccent, contentColor = GlossyBlack),

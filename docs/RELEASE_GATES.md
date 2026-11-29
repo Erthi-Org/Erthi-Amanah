@@ -9,6 +9,8 @@ The development candidate is reviewed in [PR #4](https://github.com/Erthi-Org/Er
 - The stable Debug-signed test APK runs only inside the job. Published evidence contains verification logs and the ordinary Debug artifact. Production signing uses its own approval and certificate.
 - New restore sessions use unique attachment destinations. Room changes and journal removal commit together after attachment placement and directory sync. If interrupted before that commit, recovery validates all destinations, then removes only incoming files owned by that session. Existing post-commit journals still use the original replay path. Malformed metadata and unexpected file content retain the journal for investigation.
 
+- New portable exports use BAK5. Check wrong-passphrase, footer tampering, truncation, trailing bytes and successful import across independent Keystores. Historical archive fixtures and provider-side interrupted publication remain open for W03 and W04.
+
 ## Open acceptance criteria
 
 | Gate | Test or decision still required |
