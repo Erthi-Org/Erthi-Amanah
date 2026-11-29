@@ -4,13 +4,13 @@ The original 32-row matrix and its identifiers were absent from the published br
 
 Verified requires the acceptance evidence for the stated scope. Implemented has code or automation and awaits its acceptance result. Partial covers a subset of the requirement. Missing has no implementation evidence. Blocked requires an external integration, device, approval, or policy decision.
 
-| ID | Requirement and acceptance evidence | Baseline at eb75faf | Candidate after this batch, before CI |
+| ID | Requirement and acceptance evidence | Baseline at eb75faf | Status at 98e55c9 |
 | --- | --- | --- | --- |
-| W01 | In-place replacement of a trusted signed Debug APK on API 26 and 35, retaining records, settings, PIN and keys | Missing | Implemented |
+| W01 | In-place replacement of a trusted signed Debug APK on API 26 and 35, retaining records, settings, PIN and keys | Missing | Verified |
 | W02 | Room 1→2, 1→3 and 2→3 with schema and record preservation | Verified | Verified |
 | W03 | Local encrypted archive parse, export and restore across supported format versions using real fixtures | Partial | Partial |
 | W04 | Unreadable legacy BAK3 attachment rejected before restore commits | Partial | Partial |
-| W05 | Portable restore between two independent Android instances, including decrypted attachment bytes and restart | Partial | Implemented |
+| W05 | Portable restore between two independent Android instances, including decrypted attachment bytes and restart | Partial | Verified |
 | W06 | Restore journal recovery for interrupted publication, including corrupt metadata and correct file ownership | Partial | Partial |
 | W07 | Storage full, cancellation, revoked file access and device reboot exercised with consistent data | Partial | Partial |
 | W08 | AES-GCM and password KDF core round trip, wrong-key and tampering regression on synthetic data | Verified | Verified |
@@ -39,4 +39,8 @@ Verified requires the acceptance evidence for the stated scope. Implemented has 
 | W31 | Actual Arabic/English visual evidence for agreed screens and both themes | Partial | Partial |
 | W32 | Owner-approved release signing, privacy policy, distribution and publication gates | Blocked | Blocked |
 
-The baseline has 7 Verified, 0 Implemented, 18 Partial, 3 Missing and 4 Blocked. Before CI, the candidate moves W01 from Missing to Implemented and W05 from Partial to Implemented. Final run results are recorded in PR #4. Verification is 7/32 (21.875%). Implementation coverage counts Verified, Implemented and Partial, and rises from 25/32 to 26/32. These counts describe this reconstruction only.
+The baseline at `eb75faf` has 7 Verified, 0 Implemented, 18 Partial, 3 Missing and 4 Blocked. At `98e55c95b6e32a2e5dec61e69eb89646622c18f1` the matrix has **9 Verified, 0 Implemented, 17 Partial, 2 Missing and 4 Blocked**. Engineering verification is **9/32 (28.13%)**. Implementation coverage counts Verified, Implemented and Partial and is **26/32 (81.25%)**.
+
+- W01 is Verified for the signed Debug APK replacement on [API 26](https://github.com/Erthi-Org/Erthi-Amanah/actions/runs/46267172830/job/141361436184) and [API 35](https://github.com/Erthi-Org/Erthi-Amanah/actions/runs/46267172830/job/141361436181). Both APKs used versionCode 4. Higher-versionCode and distribution-signed hardware upgrades remain release gates.
+- W05 is Verified for the [API 35 portable restore](https://github.com/Erthi-Org/Erthi-Amanah/actions/runs/46267172830/job/141361436181) on two independent emulators, including integrity rejection and successful reopen after reboot. Physical-device acceptance remains open.
+- [Branch-push CI](https://github.com/Erthi-Org/Erthi-Amanah/actions/runs/46267172830) tested the branch head with Git tree `ee72a25f681ec927324d895003ac8902f363fb9b`. The parallel pull-request workflow skipped the emulator gates. The release-readiness job was skipped in both runs.
