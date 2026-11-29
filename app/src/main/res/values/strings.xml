@@ -124,6 +124,10 @@
     <string name="confirm_delete">هل أنت متأكد من الحذف؟</string>
     <string name="auth_prompt_title">تأكيد الهوية</string>
     <string name="auth_prompt_subtitle">استخدم بصمتك أو الرمز السري للدخول</string>
+    <string name="change_pin_title">تغيير الرمز السري</string>
+    <string name="change_pin_hint">أكّد الرمز الحالي لتغييره</string>
+    <string name="current_pin_label">الرمز السري الحالي</string>
+    <string name="new_pin_label">الرمز السري الجديد</string>
     <string name="set_pin_title">إنشاء رمز سري</string>
     <string name="set_pin_hint">أدخل رمزاً سرياً من 6 أرقام</string>
     <string name="confirm_pin_hint">أعد إدخال الرمز السري</string>

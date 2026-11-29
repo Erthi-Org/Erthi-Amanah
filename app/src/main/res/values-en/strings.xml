@@ -140,6 +140,10 @@
     <string name="auth_unlock">Unlock</string>
     <string name="auth_use_biometrics">Unlock with biometrics</string>
     <string name="auth_acknowledge">I understand and wish to continue</string>
+    <string name="change_pin_title">Change PIN</string>
+    <string name="change_pin_hint">Confirm your current PIN to change it</string>
+    <string name="current_pin_label">Current PIN</string>
+    <string name="new_pin_label">New PIN</string>
     <string name="set_pin_title">Create PIN</string>
     <string name="set_pin_hint">Enter a 6-digit PIN</string>
     <string name="confirm_pin_hint">Re-enter your PIN</string>

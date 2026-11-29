@@ -10,6 +10,9 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.res.stringResource
 import com.erthi.amanah.R
 import com.erthi.amanah.ui.viewmodel.AuthViewModel
@@ -21,6 +24,7 @@ import androidx.compose.ui.unit.dp
 import com.erthi.amanah.BuildConfig
 import com.erthi.amanah.ui.components.AndalusianSettingItem
 import com.erthi.amanah.ui.components.ErthiTopBar
+import com.erthi.amanah.ui.screens.auth.SetPinScreen
 import com.erthi.amanah.ui.theme.*
 
 @Composable
@@ -36,6 +40,16 @@ fun SettingsScreen(
     onNavigateLanguagePicker: () -> Unit = {},
 ) {
     val biometricsEnabled by authViewModel.isBiometricEnabled().collectAsState(initial = false)
+    var changingPin by remember { mutableStateOf(false) }
+    if (changingPin) {
+        SetPinScreen(
+            authViewModel,
+            onPinSet = { changingPin = false },
+            onCancel = { changingPin = false },
+            changingPin = true,
+        )
+        return
+    }
     Scaffold(
         topBar = { ErthiTopBar(title = stringResource(R.string.settings_title), onBack = onBack) },
         containerColor = AndalusianBlue,
@@ -54,6 +68,13 @@ fun SettingsScreen(
                 title = stringResource(R.string.settings_lock),
                 subtitle = stringResource(R.string.settings_lock_desc),
                 onClick = onLockApp,
+            )
+            AndalusianSettingItem(
+                icon = Icons.Default.VpnKey,
+                iconColor = RoyalGold,
+                title = stringResource(R.string.change_pin_title),
+                subtitle = stringResource(R.string.change_pin_hint),
+                onClick = { changingPin = true },
             )
             AndalusianCard {
                 Row(verticalAlignment = Alignment.CenterVertically) {

@@ -89,6 +89,40 @@ class AuthViewModel @Inject constructor(
         }
     }
 
+    fun changePin(currentPin: String, pin: String, confirmPin: String, onSuccess: () -> Unit, onError: (String) -> Unit) {
+        if (!CredentialMinimums.validNewPin(pin)) { onError("أدخل رمزاً من 6 إلى 8 أرقام"); return }
+        if (pin != confirmPin) { onError("الرمزان غير متطابقان"); return }
+        val generation = lockGeneration
+        viewModelScope.launch {
+            pinAttempts.withLock {
+                if (generation != lockGeneration || !_isAuthenticated.value) return@withLock
+                val changed = try {
+                    val remainingMs = authManager.remainingLockMs()
+                    if (remainingMs > 0) {
+                        onError("محاولات خاطئة كثيرة. انتظر ${(remainingMs + 999) / 1000} ثانية")
+                        return@withLock
+                    }
+                    if (generation != lockGeneration) return@withLock
+                    authManager.changePin(currentPin, pin).also {
+                        if (!it) authManager.recordFailedAttempt()
+                    }
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                    onError("تعذر تغيير الرمز السري")
+                    return@withLock
+                }
+                if (generation != lockGeneration) return@withLock
+                if (changed) {
+                    dismissPinUpgrade()
+                    onSuccess()
+                } else {
+                    onError("الرمز السري الحالي خاطئ")
+                }
+            }
+        }
+    }
+
     fun verifyPin(pin: String, onSuccess: () -> Unit, onError: (String) -> Unit) {
         val generation = lockGeneration
         viewModelScope.launch {

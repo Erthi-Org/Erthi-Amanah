@@ -65,7 +65,12 @@ fun ErthiNavGraph(
                 val suggestUpgrade by authViewModel.suggestPinUpgrade.collectAsState()
                 var editingPin by remember { mutableStateOf(false) }
                 if (editingPin) {
-                    SetPinScreen(authViewModel, onPinSet = { editingPin = false }, onCancel = { editingPin = false })
+                    SetPinScreen(
+                        authViewModel,
+                        onPinSet = { editingPin = false },
+                        onCancel = { editingPin = false },
+                        changingPin = true,
+                    )
                 } else {
                     UnlockedNavGraph(authViewModel)
                     if (suggestUpgrade) {

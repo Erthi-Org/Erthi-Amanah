@@ -97,13 +97,15 @@ class AuthManager @Inject constructor(
     }
 
     suspend fun clearLockout() {
-        dataStore.edit { prefs ->
-            prefs.remove(KEY_LOCKOUT_DURATION)
-            prefs.remove(KEY_LOCKOUT_START)
-            prefs.remove(KEY_LOCKOUT_BOOT)
-            prefs.remove(KEY_LEGACY_LOCKOUT)
-            prefs.remove(KEY_FAILED_ATTEMPTS)
-        }
+        dataStore.edit { it.clearPinLockout() }
+    }
+
+    private fun MutablePreferences.clearPinLockout() {
+        remove(KEY_LOCKOUT_DURATION)
+        remove(KEY_LOCKOUT_START)
+        remove(KEY_LOCKOUT_BOOT)
+        remove(KEY_LEGACY_LOCKOUT)
+        remove(KEY_FAILED_ATTEMPTS)
     }
 
     private fun MutablePreferences.saveLockout(lockout: Lockout) {
@@ -130,14 +132,32 @@ class AuthManager @Inject constructor(
         val hash = PinHash.derive(pin, salt, PinHash.PBKDF2)
         lateinit var key: SecretKey
         dataStore.edit { prefs ->
-            key = if (prefs[KEY_PIN_HASH] == null) vault.newKey()
-            else checkNotNull(vault.activeKey()) { "Unlock before changing the PIN" }
+            check(prefs[KEY_PIN_HASH] == null) { "A PIN has already been configured" }
+            key = vault.newKey()
             val envelope = vault.sealForPin(key, pin)
             prefs.writePin(salt, hash)
             prefs[KEY_VAULT_PIN] = envelope
             prefs[KEY_ONBOARDING_DONE] = true
         }
         key
+    }
+
+    internal suspend fun changePin(currentPin: String, newPin: String): Boolean = withContext(Dispatchers.IO) {
+        require(CredentialMinimums.validNewPin(newPin))
+        val key = checkNotNull(vault.activeKey()) { "Unlock before changing the PIN" }
+        var changed = false
+        dataStore.edit { prefs ->
+            if (!matchesPin(prefs, currentPin)) return@edit
+            val salt = PinHash.salt()
+            val envelope = vault.sealForPin(key, newPin)
+            val hash = PinHash.derive(newPin, salt, PinHash.PBKDF2)
+            check(vault.activeKey() === key) { "Vault session changed during re-authentication" }
+            prefs[KEY_VAULT_PIN] = envelope
+            prefs.writePin(salt, hash)
+            prefs.clearPinLockout()
+            changed = true
+        }
+        changed
     }
 
     internal suspend fun unlockVaultWithPin(pin: String): SecretKey = withContext(Dispatchers.IO) {
@@ -201,16 +221,20 @@ class AuthManager @Inject constructor(
     suspend fun verifyPin(pin: String): Boolean = withContext(Dispatchers.Default) {
         var verified = false
         dataStore.edit { prefs ->
-            val salt = prefs[KEY_PIN_SALT]?.let(::decode) ?: return@edit
-            val hash = prefs[KEY_PIN_HASH]?.let(::decode) ?: return@edit
             val version = prefs[KEY_PIN_VERSION] ?: PinHash.LEGACY
-            verified = PinHash.verify(pin, salt, hash, version)
+            verified = matchesPin(prefs, pin)
             if (verified && version == PinHash.LEGACY) {
                 val newSalt = PinHash.salt()
                 prefs.writePin(newSalt, PinHash.derive(pin, newSalt, PinHash.PBKDF2))
             }
         }
         verified
+    }
+
+    private fun matchesPin(prefs: Preferences, pin: String): Boolean {
+        val salt = prefs[KEY_PIN_SALT]?.let(::decode) ?: return false
+        val hash = prefs[KEY_PIN_HASH]?.let(::decode) ?: return false
+        return PinHash.verify(pin, salt, hash, prefs[KEY_PIN_VERSION] ?: PinHash.LEGACY)
     }
 
     private fun decode(value: String): ByteArray? =

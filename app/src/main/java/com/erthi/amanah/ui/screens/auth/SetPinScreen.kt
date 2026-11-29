@@ -2,6 +2,7 @@ package com.erthi.amanah.ui.screens.auth
 
 import com.erthi.amanah.data.security.CredentialMinimums
 import com.erthi.amanah.ui.components.OrnamentalIcon
+import androidx.activity.compose.BackHandler
 import androidx.biometric.BiometricManager
 import androidx.biometric.BiometricManager.Authenticators.BIOMETRIC_STRONG
 import androidx.biometric.BiometricPrompt
@@ -46,11 +47,14 @@ fun SetPinScreen(
     authViewModel: AuthViewModel,
     onPinSet: () -> Unit,
     onCancel: (() -> Unit)? = null,
+    changingPin: Boolean = false,
 ) {
+    var currentPin by remember { mutableStateOf("") }
     var pin by remember { mutableStateOf("") }
     var confirmPin by remember { mutableStateOf("") }
     var errorMessage by remember { mutableStateOf<String?>(null) }
     var acknowledged by remember { mutableStateOf(false) }
+    if (onCancel != null) BackHandler(onBack = onCancel)
 
     Box(
         modifier = Modifier
@@ -79,7 +83,7 @@ fun SetPinScreen(
             Spacer(Modifier.height(16.dp))
 
             Text(
-                stringResource(R.string.set_pin_title),
+                stringResource(if (changingPin) R.string.change_pin_title else R.string.set_pin_title),
                 fontSize = 22.sp,
                 fontWeight = FontWeight.Bold,
                 color = TextPrimary,
@@ -93,10 +97,29 @@ fun SetPinScreen(
             )
             Spacer(Modifier.height(28.dp))
 
+            if (changingPin) {
+                OutlinedTextField(
+                    value = currentPin,
+                    onValueChange = { if (it.length <= 8) { currentPin = it; errorMessage = null } },
+                    label = { Text(stringResource(R.string.current_pin_label), color = TextSecondary) },
+                    textStyle = LocalTextStyle.current.copy(textDirection = TextDirection.Ltr),
+                    visualTransformation = PasswordVisualTransformation(),
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth().testTag("current-pin"),
+                    colors = andalusianFieldColors(),
+                )
+                Spacer(Modifier.height(14.dp))
+            }
             OutlinedTextField(
                 value = pin,
                 onValueChange = { if (it.length <= 8) { pin = it; errorMessage = null } },
-                label = { Text(stringResource(R.string.auth_pin_label), color = TextSecondary) },
+                label = {
+                    Text(
+                        stringResource(if (changingPin) R.string.new_pin_label else R.string.auth_pin_label),
+                        color = TextSecondary,
+                    )
+                },
                 textStyle = LocalTextStyle.current.copy(textDirection = TextDirection.Ltr),
                 visualTransformation = PasswordVisualTransformation(),
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
@@ -176,7 +199,11 @@ fun SetPinScreen(
             // Gold gradient CTA button
             Button(
                 onClick = {
-                    authViewModel.setPin(pin, confirmPin, onSuccess = onPinSet, onError = { errorMessage = it })
+                    if (changingPin) {
+                        authViewModel.changePin(currentPin, pin, confirmPin, onPinSet) { errorMessage = it }
+                    } else {
+                        authViewModel.setPin(pin, confirmPin, onPinSet) { errorMessage = it }
+                    }
                 },
                 modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp).testTag("pin-save"),
                 shape = RoundedCornerShape(26.dp),
@@ -186,7 +213,8 @@ fun SetPinScreen(
                     disabledContainerColor = RoyalGold.copy(alpha = 0.3f),
                     disabledContentColor = AndalusianBlue.copy(alpha = 0.5f),
                 ),
-                enabled = CredentialMinimums.validNewPin(pin) && pin == confirmPin && acknowledged,
+                enabled = CredentialMinimums.validNewPin(pin) && pin == confirmPin && acknowledged &&
+                    (!changingPin || currentPin.length >= 4),
             ) {
                 OrnamentalIcon(Icons.Default.Lock, null, modifier = Modifier.size(18.dp))
                 Spacer(Modifier.width(8.dp))
