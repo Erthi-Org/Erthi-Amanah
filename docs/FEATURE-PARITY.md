@@ -1,0 +1,42 @@
+# Wasiyyati requirements and evidence
+
+The original 32-row matrix and its identifiers were absent from the published branch at `eb75faf`. The IDs below belong to this reconstruction from the owner’s release brief and repository. They do not map to historical IDs or reconstruct historical results. Keep these 32 rows and their acceptance criteria stable. The initial evidence comes from [CI for eb75faf](https://github.com/Erthi-Org/Erthi-Amanah/actions/runs/46261947934). Refer to [release gates](RELEASE_GATES.md) for approvals and device work.
+
+Verified requires the acceptance evidence for the stated scope. Implemented has code or automation and awaits its acceptance result. Partial covers a subset of the requirement. Missing has no implementation evidence. Blocked requires an external integration, device, approval, or policy decision.
+
+| ID | Requirement and acceptance evidence | Baseline at eb75faf | Candidate after this batch, before CI |
+| --- | --- | --- | --- |
+| W01 | In-place replacement of a trusted signed Debug APK on API 26 and 35, retaining records, settings, PIN and keys | Missing | Implemented |
+| W02 | Room 1→2, 1→3 and 2→3 with schema and record preservation | Verified | Verified |
+| W03 | Local encrypted archive parse, export and restore across supported format versions using real fixtures | Partial | Partial |
+| W04 | Unreadable legacy BAK3 attachment rejected before restore commits | Partial | Partial |
+| W05 | Portable restore between two independent Android instances, including decrypted attachment bytes and restart | Partial | Partial |
+| W06 | Restore journal recovery for interrupted publication, including corrupt metadata and correct file ownership | Partial | Partial |
+| W07 | Storage full, cancellation, revoked file access and device reboot exercised with consistent data | Partial | Partial |
+| W08 | AES-GCM and password KDF core round trip, wrong-key and tampering regression on synthetic data | Verified | Verified |
+| W09 | Keystore separation, invalidation and recovery on physical devices | Blocked | Blocked |
+| W10 | PIN verifier PBKDF2 and legacy hash regression under JVM | Verified | Verified |
+| W11 | PIN creation/change, lifecycle lockout, wall-clock changes and reset across real device restart | Partial | Partial |
+| W12 | Biometric enrollment, invalidation and PIN fallback on enrolled hardware | Blocked | Blocked |
+| W13 | Window protection during vault entry and exit on Android | Verified | Verified |
+| W14 | Screen capture protection in Recents, recording, rotation and process recreation | Partial | Partial |
+| W15 | Vault CRUD, categories, search/filter, generation, strength, clipboard and automatic locking | Partial | Partial |
+| W16 | PIN-encrypted vault migration preserves synthetic legacy records and idempotence | Verified | Verified |
+| W17 | Will CRUD, drafts, encrypted content, search, attachments and safe export | Partial | Partial |
+| W18 | Documents picker and encrypted image preview using a real Android test attachment | Verified | Verified |
+| W19 | Beneficiary CRUD and an auditable synthetic grant/revoke workflow | Partial | Partial |
+| W20 | Production posthumous disclosure with approved legal, scholarly and technical controls | Blocked | Blocked |
+| W21 | Audio and video wills with recording, playback, lifecycle and encrypted restore | Partial | Partial |
+| W22 | Google Drive client-side encrypted backup and real provider acceptance | Partial | Partial |
+| W23 | Other officially supported cloud providers and adapter compatibility | Missing | Missing |
+| W24 | Approved branding, icon licensing, themes, and Arabic/English layout | Partial | Partial |
+| W25 | TalkBack, Switch Access, keyboard, font scale, contrast and sensitive semantics acceptance | Partial | Partial |
+| W26 | Comparable startup, memory, battery, backup/restore and UI performance benchmarks | Missing | Missing |
+| W27 | MASVS review with evidence and independent security assessment | Partial | Partial |
+| W28 | Static analysis findings triaged with security and correctness issues resolved | Partial | Partial |
+| W29 | Build, JVM, Android 15 checks, signed Debug APK and independently verifiable provenance | Verified | Verified |
+| W30 | CycloneDX runtime inventory, inherited license review and asset distribution obligations | Partial | Partial |
+| W31 | Actual Arabic/English visual evidence for agreed screens and both themes | Partial | Partial |
+| W32 | Owner-approved release signing, privacy policy, distribution and publication gates | Blocked | Blocked |
+
+The baseline has 7 Verified, 0 Implemented, 18 Partial, 3 Missing and 4 Blocked. The candidate provisionally moves W01 from Missing to Implemented. Verification is 7/32 (21.875%). Implementation coverage counts Verified, Implemented and Partial, and rises from 25/32 to 26/32. These counts describe this reconstruction only.
