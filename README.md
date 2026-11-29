@@ -1,4 +1,4 @@
-# إرثي أمانة | Erthi Amanah
+# وصيتي — Wasiyyati
 
 <div align="center">
 
@@ -12,30 +12,31 @@
 
 ---
 
-Erthi Amanah is a **free, open-source, privacy-first Android application** that helps individuals document their wills, financial obligations, debts, entrusted property, emergency contacts, and instructions for their families — all stored **locally on-device** with **AES-256 encryption**.
+Wasiyyati is a free, open-source Android app from ERTHI for personal wills, a password vault, documents, financial obligations and emergency contacts. It stores records locally and encrypts supported sensitive fields and attachments. Development and acceptance are tracked in [draft PR #4](https://github.com/Erthi-Org/Erthi-Amanah/pull/4).
 
 ## Features
 
 | Module | Description |
 |---|---|
-| **Digital Will** | Write, record audio/video wills; attach documents; configure access |
+| **Digital Will** | Write or record audio and video wills |
 | **Finance** | Bank account references, assets, real estate, gold, business interests |
 | **Debts** | Money you owe and money owed to you, with status tracking |
 | **Entrusted Property** | Items belonging to others with return instructions |
 | **Digital Accounts** | Email, subscriptions, online accounts |
 | **Important Documents** | Encrypted file attachments |
-| **Family & Beneficiaries** | Trusted contacts with configurable access |
+| **Family & Beneficiaries** | Manage trusted contacts and beneficiary records |
 | **Emergency Center** | One-tap dialling (Egypt: 123, 122, 180, 112) + SOS |
-| **Encrypted Backup** | Optional encrypted backup to Google Drive / OneDrive / Dropbox / local |
+| **Encrypted Backup** | Device-bound and portable archives via the Android document picker. Google Drive integration requires approved OAuth setup and provider acceptance |
+| **Password vault** | Categorized encrypted credentials with PIN and supported biometrics |
 | **Security** | Biometric + PIN, AES-256-GCM, Android Keystore |
 
 ## Privacy Architecture
 
-- ✅ All personal data stored **locally on-device** only
+- ✅ Local storage by default, with user-initiated export and sharing
 - ✅ No registration required
 - ✅ No cloud servers operated by Erthi
 - ✅ No analytics SDKs, no advertising
-- ✅ Works fully offline
+- ✅ Core record management works offline
 - ✅ Encrypted cloud backup is optional — user owns the cloud storage
 - ✅ Open-source, auditable code
 
@@ -46,7 +47,11 @@ Erthi Amanah is a **free, open-source, privacy-first Android application** that 
 - Biometric authentication + PIN fallback
 - Database stored in app-private storage
 - Automatic app lock
-- No sensitive data in logs
+- Protected activity window for sensitive screens
+
+## Evidence and recovery
+
+[Requirements and verified scope](docs/FEATURE-PARITY.md) · [Acceptance and owner decisions](docs/ACCEPTANCE.md) · [Backup and restore formats](docs/BACKUP-FORMAT.md) · [Security](SECURITY.md) · [Privacy draft](PRIVACY.md)
 
 ## Legal Notice
 

@@ -1,0 +1,70 @@
+# وصيتي — Wasiyyati acceptance packet
+
+## الملخص التنفيذي | Executive summary
+
+وصيتي تطبيق Android محلي من مبادرة ERTHI لإدارة الوصايا والمرفقات والخزنة. مسودة PR #4 مخصصة للقبول الهندسي باستخدام بيانات اصطناعية. عند مرجع التحقق `98e55c9`، تحققت 9 بنود من 32. التغطية 26/32 (81.25%) والتحقق الهندسي 9/32 (28.13%). يعرض سجل التكامل والمصفوفة نتائج الدفعات اللاحقة حسب الـSHA. [المصفوفة](FEATURE-PARITY.md) · [مسودة طلب الدمج](https://github.com/Erthi-Org/Erthi-Amanah/pull/4)
+
+Wasiyyati stores wills, attachments and vault entries locally by default. The verified baseline passed signed Debug APK replacement at versionCode 4 on API 26 and 35, and portable restore with a second API 35 emulator and reopen after reboot. Separate evidence is required for hardware, accessibility, independent review, and production authorization. [Baseline CI](https://github.com/Erthi-Org/Erthi-Amanah/actions/runs/46267172830) · [Release gates](RELEASE_GATES.md)
+
+| Evidence dimension | Status and scope |
+| --- | --- |
+| Code complete | Tracked per requirement and commit in the matrix |
+| Engineering verified | 9/32 at the baseline. Later evidence applies to its recorded tree |
+| Cryptography verified | W08 primitive and regression scope. Hardware key assurance remains open |
+| Data recovery verified | W05 emulator scope, including independent Keystores and reboot after restore |
+| Independent security / physical devices / accessibility | External acceptance pending |
+| Legal / religious | Posthumous disclosure approvals pending |
+| Release candidate / production / distribution | Owner gates pending |
+
+## نموذج التهديد | Threat model
+
+| Scenario | Current control and remaining evidence |
+| --- | --- |
+| Lost, stolen or shared device | Screen lock, local PIN retry limits, application lifecycle lock, app-private storage and vault session key. Test unattended foreground access, reboot, key invalidation and managed-profile isolation |
+| Compromised device or process | Retain minimum permissions, exclude app data from managed Android backups and restrict URI sharing. OS or process compromise may expose data available to that process |
+| Stolen portable backup | AES-256-GCM and PBKDF2-HMAC-SHA256 with a random salt. Passphrase quality and custody remain material to offline guessing risk |
+| Wrong key, modified file, malicious archive or partial provider write | Parsing bounds, path checks, authenticated metadata and BAK5 complete-body seal. Device-bound legacy attachments require the original key. Exercise old versions and loss of provider access |
+| Process death, storage exhaustion or reboot during restore | Fresh attachment names, directory sync and Room journal. Exercise on-disk recovery and compare database rows and attachment digests before and after failure |
+| Recents, screen recording, screenshots, clipboard and logs | Protected activity window. Confirm on multiple Android versions and external display. Review explicit exports, clipboard access and diagnostics with synthetic canaries |
+| Unauthorized beneficiary or altered disclosure request | Keep production disclosure disabled. Require explicit scoped grants, verified identity, review and a hold for disputes. Exercise a synthetic authorization workflow before any integration |
+
+The application's present algorithms, key relationships and gaps are recorded in the security and backup documents. [Security architecture](../SECURITY.md) · [Encryption and backup format](BACKUP-FORMAT.md)
+
+## قبول الأجهزة الفعلية | Physical-device acceptance
+
+1. Use two organization-approved devices with different Android versions and biometric implementations. Record OS patch, package ID, version code, signing certificate, candidate Git tree, device labels and synthetic dataset digest.
+2. Upgrade a retained installation in place. Verify wills, vault, attachments, beneficiaries, settings, PIN and decryption after relaunch and reboot. Exercise the Room fixture routes 1→2, 1→3 and 2→3 separately. Record certificate continuity and whether the version code increased.
+3. Export a portable archive on A. Import on B with an independent Keystore. Verify will text, vault entries and fixture hashes after reboot. Confirm that wrong passphrase, modified footer, truncation and unavailable old keys leave the destination canaries intact.
+4. Use Android's document picker with each approved provider. Cancel, revoke the URI grant, cut the provider connection and fill internal and destination storage independently. Terminate the process while reading, after journaling, between attachment moves, during the transaction, and after commit. Reboot and compare rows and attached bytes with the expected fixture state.
+5. Enroll a strong biometric, exercise cancellation, lockout and PIN fallback, then change enrollment and device credentials. Record hardware-backed Keystore properties when observable. Verify that unavailable keys fail safely and that usable portable backups remain recoverable.
+6. Exercise TalkBack, Switch Access, keyboard navigation, 200% text, contrast and RTL/LTR. Use artificial secrets to test hidden password semantics. Capture the paired startup, frame, memory and backup timing baseline on the same devices. For Work Profile, test installation, pause/resume, isolation and profile deletion on a disposable profile.
+
+معيار القبول هو تطابق السجلات وبصمات المرفقات بعد كل انتقال، وتوثيق الرسائل وإصدار Android والـSHA. فقدان ملف العمل قد يزيل بيانات التطبيق ومفاتيحه داخل ذلك الملف الشخصي.
+
+## قرارات المالك | Owner decisions
+
+| Decision and options | Risk | Engineering recommendation and evidence | Requirements |
+| --- | --- | --- | --- |
+| Approve a targeted device matrix or commission a managed device lab | Emulator behavior may differ from OEM storage and Keystore behavior | Use two approved devices and repeat critical cases on oldest supported and current versions. Record separate hardware sign-off | W01, W05, W06, W07, W09, W11, W12, W14 |
+| Select Drive test account and certify individual providers, or support document-picker export only | Consent, scope, online revocation and quota behavior vary by provider | Accept direct Google Drive only after account/OAuth, revoke, quota and retry tests. Validate OneDrive, Dropbox and Proton as Android document providers where supported. Record provider version and limitations | W22, W23 |
+| Approve the privacy wording or request jurisdiction-specific revisions | Provider and external sharing behavior can affect disclosure duties | Review user-initiated transmission, local deletion, key loss and profile removal with privacy owner. [Draft privacy policy](../PRIVACY.md) | W27, W32 |
+| Approve asset provenance and independent security review, or limit distribution to internal Debug use | Unresolved redistribution rights or cryptographic/lifecycle gaps | Review original design assets and bundled licenses. Give a reviewer the specific commit, SBOM, format specification, migration tests and open risk register | W24, W27, W30, W31 |
+| Keep posthumous access disabled, approve a synthetic review pilot, or design a regulated pathway | Irreversible disclosure, fraud, disputed identity and jurisdiction-specific requirements | Keep production disabled. Obtain independent legal, religious, identity and security approval before designing any live key custody or disclosure | W19, W20, W32 |
+| Approve signing policy and internal pilot, or authorize a specific public channel after acceptance | Signer loss, unsafe update, unauthorized publication | Approve signing custody, verify prior certificate and higher versionCode upgrade, require independent and hardware reports, confirm distribution scope before publication | W01, W29, W32 |
+
+## تفويض المستفيد | Proposed beneficiary and posthumous workflow
+
+Keep grants scoped to explicit records and recipients. Support create, review, revoke and audit events with minimum necessary identifiers. A synthetic workflow can demonstrate request → identity and evidence review → hold, reject or approve → separately authorized release. Recheck revocation immediately before release. Access to the vault as a whole requires a distinct design and approval.
+
+A production design needs a jurisdiction-specific definition of legal authority and death documentation, independent verification, dual human review, fraud checks, contest and appeal procedures, durable revocation, emergency stop and auditable access. Jurisdiction and religious review must cover the formal requirements for wills, witnesses, beneficiaries, disputes and eligible disclosures. Inactivity has no evidentiary role. Owner and reviewer must approve any key custody, retrieval and recovery policy. W20 remains Blocked.
+
+تقتصر التجربة على هويات وسجلات اصطناعية. تعتمد الإتاحة الفعلية على التحقق من الهوية والوفاة، والمراجعة البشرية، وفحص الإلغاء والنزاعات، واعتماد الضوابط القانونية والشرعية والأمنية في النطاق القضائي المعني.
+
+## Independent review and signing handoff
+
+- Map evidence to OWASP MASVS storage, cryptography, authentication, platform, network, code and privacy. Review encryption key separation, GCM parameters and backup compatibility, data retained on failed restore, URI lifetime, protected UI and sensitive semantics.
+- Reproduce Android and JVM test reports at the supplied tree. Review unresolved lint findings, runtime dependency and license inventories, advisories and Gradle verification inputs. Compare APK signature, package, versionCode and SHA-256.
+- Record reviewer identity, scope, findings and retest results. Record accepted residual risks and input from physical-device, accessibility, privacy, legal and religious reviewers.
+- After approval, use the authorized release signing process and verify both APK and AAB outputs. Archive release notes, checksum, SBOM, migration, performance, accessibility and security reports. Obtain explicit publication authorization for the proposed channel.
+
+[Testing](../TESTING.md) · [Licenses](LICENSE-COMPLIANCE.md) · [Google Drive setup](GOOGLE_DRIVE_SETUP.md)

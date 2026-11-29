@@ -36,11 +36,11 @@ tasks.register("writeDebugDependencyEvidence") {
         }
         val artifacts = configuration.incoming.artifacts.artifacts.groupBy { it.id.componentIdentifier }
 
-        val xml = DocumentBuilderFactory.newInstance().apply {
+        val xml = DocumentBuilderFactory.newDefaultInstance().apply {
             setFeature(XMLConstants.FEATURE_SECURE_PROCESSING, true)
             setFeature("http://apache.org/xml/features/disallow-doctype-decl", true)
-            setAttribute(XMLConstants.ACCESS_EXTERNAL_DTD, "")
-            setAttribute(XMLConstants.ACCESS_EXTERNAL_SCHEMA, "")
+            setAttribute("http://javax.xml.XMLConstants/property/accessExternalDTD", "")
+            setAttribute("http://javax.xml.XMLConstants/property/accessExternalSchema", "")
         }.newDocumentBuilder()
 
         fun licenses(pom: File): List<Map<String, String>> {

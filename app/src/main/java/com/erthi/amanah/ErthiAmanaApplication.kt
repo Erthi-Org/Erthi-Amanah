@@ -24,7 +24,7 @@ class ErthiAmanaApplication : Application(), Configuration.Provider {
 
     override fun onCreate() {
         super.onCreate()
-        // Resume any restore interrupted after DB commit (journal in Room → worker completes moves)
+        // Recover interrupted restores recorded in the Room journal.
         WorkManager.getInstance(this).enqueueUniqueWork(
             "restore_recovery",
             ExistingWorkPolicy.KEEP,

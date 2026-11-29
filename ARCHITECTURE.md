@@ -1,4 +1,4 @@
-# Architecture — Erthi Amanah
+# Architecture — Wasiyyati
 
 ## Overview
 
@@ -25,7 +25,7 @@ app/src/main/java/com/erthi/amanah/
 ## Data Flow
 
 ```
-UI (Compose) → ViewModel → Repository → DAO → Room DB (encrypted)
+UI (Compose) → ViewModel → Repository → DAO → Room DB (app-private, sensitive fields encrypted)
                         ↓
                     CryptoManager (Android Keystore AES-256-GCM)
 ```
@@ -41,17 +41,17 @@ UI (Compose) → ViewModel → Repository → DAO → Room DB (encrypted)
 
 ### Authentication
 
-- `AuthManager` persists a salted SHA-256 PIN hash in DataStore (encrypted preferences)
+- `AuthManager` stores a salted PBKDF2-HMAC-SHA256 verifier in app-private DataStore and migrates the historical verifier after PIN authentication
 - Biometric authentication via `BiometricPrompt`
 - PIN fallback
 - App locks on background → `AuthState.Locked`
 
 ### Backup
 
-- Backup archive encrypted with the vault key before upload
-- User provides their own cloud storage (Google Drive, OneDrive, Dropbox, SAF)
-- Erthi operates no custody servers
-- Recovery key exported by user and stored separately
+- Portable archives use a separate passphrase-derived key. Device-bound archives rely on the original Android Keystore key
+- Android document providers receive an encrypted file selected by the user. Google Drive uses the app-data scope when OAuth is configured
+- ERTHI operates no key custody servers
+- See [security architecture](SECURITY.md) and [backup formats](docs/BACKUP-FORMAT.md)
 
 ## Key Libraries
 
@@ -61,7 +61,7 @@ UI (Compose) → ViewModel → Repository → DAO → Room DB (encrypted)
 | Material 3 | Design system |
 | Room | Local SQLite ORM |
 | Hilt | Dependency injection |
-| DataStore | Encrypted preferences |
+| DataStore | App-private preferences |
 | BiometricPrompt | Biometric auth |
 | WorkManager | Background tasks |
 | Navigation Compose | Screen navigation |
