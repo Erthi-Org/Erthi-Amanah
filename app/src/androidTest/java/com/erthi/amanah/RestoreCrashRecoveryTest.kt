@@ -173,6 +173,40 @@ class RestoreCrashRecoveryTest {
             runBlocking { restoreJournalDao.getPendingJournal() })
     }
 
+    @Test
+    fun unrelatedStagingDirectoryIsPreservedAndJournalRetained() {
+        val unrelated = File(context.filesDir, "recovery-test-${UUID.randomUUID()}")
+        assertTrue(unrelated.mkdir())
+        val original = File(unrelated, "original.txt").apply { writeText("retain this fixture") }
+        try {
+            insertJournal(unrelated, emptyList())
+            assertEquals(ListenableWorker.Result.retry(), runBlocking { buildWorker().doWork() })
+            assertEquals("retain this fixture", original.readText())
+            assertNotNull(runBlocking { restoreJournalDao.getPendingJournal() })
+        } finally {
+            original.delete()
+            unrelated.delete()
+        }
+    }
+
+    @Test
+    fun stagedFileFromAnotherSessionIsNeverPublished() {
+        val staging = makeStagingDir()
+        val other = makeStagingDir()
+        val (entries, _) = makeStagedEntries(other, 1)
+        try {
+            insertJournal(staging, entries)
+            assertEquals(ListenableWorker.Result.retry(), runBlocking { buildWorker().doWork() })
+            assertTrue(entries.single().staged.isFile)
+            assertFalse(entries.single().destination.exists())
+            assertNotNull(runBlocking { restoreJournalDao.getPendingJournal() })
+        } finally {
+            entries.single().staged.delete()
+            other.delete()
+            staging.delete()
+        }
+    }
+
     // ── Helpers ──────────────────────────────────────────────────────────────
 
     private fun buildWorker(): RestoreRecoveryWorker {

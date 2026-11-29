@@ -12,6 +12,12 @@ class RestoreFilesTest {
     @get:Rule val folder = TemporaryFolder()
 
     @Test
+    fun rejectsCorruptIntegrityMetadataBeforePublication() {
+        val journal = """[{"staged":"attachment.tmp","final":"attachment.wasi_doc","expectedSize":4,"sha256":"corrupt"}]"""
+        assertThrows(IllegalArgumentException::class.java) { RestoreFiles.entries(journal) }
+    }
+
+    @Test
     fun replacesSameSizeWrongDestinationAndCanReplayAfterRename() {
         val staged = folder.newFile().apply { writeText("good") }
         val destination = folder.newFile().apply { writeText("evil") }

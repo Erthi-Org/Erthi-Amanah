@@ -14,6 +14,8 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.IOException
+import java.nio.file.Files
+import java.util.Comparator
 
 @HiltWorker
 class RestoreRecoveryWorker @AssistedInject constructor(
@@ -28,20 +30,38 @@ class RestoreRecoveryWorker @AssistedInject constructor(
             val prefs = applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
             try {
                 val filesDir = applicationContext.filesDir.canonicalFile
+                val recordedStaging = File(journal.stagingDirPath)
+                val staging = recordedStaging.canonicalFile
+                if (staging.name != recordedStaging.name || staging.parentFile != filesDir ||
+                    !staging.name.startsWith("restore_staging_")
+                ) {
+                    throw IOException("Invalid restore staging directory")
+                }
+
                 val allowedDirs = setOf("documents", "audio_wills", "video_wills")
                     .map { File(filesDir, it) }.toSet()
-                val entries = RestoreFiles.entries(journal.stagedJson)
-                entries.forEach { entry ->
+                val entries = RestoreFiles.entries(journal.stagedJson).map { entry ->
                     val dest = entry.destination.canonicalFile
-                    if (dest.parentFile !in allowedDirs)
-                        throw IOException("Invalid restore destination: ${entry.destination}")
+                    if (dest.name != entry.destination.name || dest.parentFile !in allowedDirs) {
+                        throw IOException("Invalid restore destination")
+                    }
                     val staged = entry.staged.canonicalFile
-                    if (!staged.canonicalPath.startsWith(filesDir.canonicalPath + File.separator))
-                        throw IOException("Invalid staged path: ${entry.staged}")
+                    if (staged.name != entry.staged.name || staged.parentFile != staging) {
+                        throw IOException("Invalid staged restore path")
+                    }
+                    entry.copy(staged = staged, destination = dest)
+                }
+                if (entries.map { it.destination }.toSet().size != entries.size) {
+                    throw IOException("Duplicate restore journal destination")
                 }
                 entries.forEach(RestoreFiles::publish)
                 restoreJournalDao.deleteJournal(journal.sessionId)
-                File(journal.stagingDirPath).deleteRecursively()
+                if (staging.exists()) {
+                    // Files.walk does not follow links outside the validated staging directory.
+                    Files.walk(staging.toPath()).use { paths ->
+                        paths.sorted(Comparator.reverseOrder()).forEach { Files.deleteIfExists(it) }
+                    }
+                }
                 prefs.edit().remove(PREF_KEY_LOSS_AT).remove(PREF_KEY_LOSS_SESSION).apply()
                 Result.success()
             } catch (e: CancellationException) {

@@ -26,11 +26,16 @@ internal object RestoreFiles {
         val array = JSONArray(json)
         return List(array.length()) { index ->
             val value = array.getJSONObject(index)
+            val hash = if (value.isNull("sha256")) null else value.getString("sha256")
+            val size = value.optLong("expectedSize", -1)
+            require(hash == null || (hash.matches(Regex("[0-9a-f]{64}")) && size >= 0)) {
+                "Invalid restore journal integrity metadata"
+            }
             Entry(
                 File(value.getString("staged")),
                 File(value.getString("final")),
-                value.optLong("expectedSize", -1),
-                value.optString("sha256").takeIf { it.matches(Regex("[0-9a-f]{64}")) },
+                size,
+                hash,
             )
         }
     }
