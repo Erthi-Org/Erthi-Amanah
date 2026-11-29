@@ -186,4 +186,9 @@
     <string name="will_save_error">Wasiat tidak dapat dibuka atau disimpan. Buka semula dan cuba lagi.</string>
     <string name="will_encrypted_body">Teks wasiat disulitkan semasa disimpan pada peranti anda.</string>
     <string name="will_save_final">Simpan wasiat muktamad</string>
+    <string name="vault_generate_password">Jana kata laluan</string>
+    <string name="backup_key_scope">Sandaran terikat peranti memerlukan kunci pemasangan ini. Simpan frasa laluan sandaran mudah alih untuk memulihkannya pada peranti lain.</string>
+    <string name="backup_replace_title">Pulihkan sandaran</string>
+    <string name="backup_replace_warning">Pemulihan yang berjaya akan menggantikan data Wasiyyati semasa. Simpan sandaran berasingan bagi data semasa sebelum meneruskan.</string>
+    <string name="backup_replace_action">Pulihkan dan gantikan</string>
 </resources>

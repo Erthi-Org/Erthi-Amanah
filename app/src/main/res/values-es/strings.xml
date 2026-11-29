@@ -186,4 +186,9 @@
     <string name="will_save_error">No se ha podido abrir o guardar el testamento. Vuelve a abrirlo e inténtalo de nuevo.</string>
     <string name="will_encrypted_body">El texto se cifra al guardarse en el dispositivo.</string>
     <string name="will_save_final">Guardar testamento definitivo</string>
+    <string name="vault_generate_password">Generar contraseña</string>
+    <string name="backup_key_scope">Una copia vinculada al dispositivo requiere las claves de esta instalación. Guarda la frase de acceso de la copia portátil para restaurarla en otro dispositivo.</string>
+    <string name="backup_replace_title">Restaurar copia de seguridad</string>
+    <string name="backup_replace_warning">Si la restauración se completa, sustituirá tus datos actuales de Wasiyyati. Guarda una copia independiente de tus datos antes de continuar.</string>
+    <string name="backup_replace_action">Restaurar y sustituir</string>
 </resources>

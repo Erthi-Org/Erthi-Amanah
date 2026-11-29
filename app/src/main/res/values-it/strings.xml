@@ -186,4 +186,9 @@
     <string name="will_save_error">Impossibile aprire o salvare il testamento. Riaprilo e riprova.</string>
     <string name="will_encrypted_body">Il testo del testamento viene cifrato quando viene salvato sul dispositivo.</string>
     <string name="will_save_final">Salva testamento definitivo</string>
+    <string name="vault_generate_password">Genera password</string>
+    <string name="backup_key_scope">Un backup legato al dispositivo richiede le chiavi di questa installazione. Conserva la frase segreta del backup portatile per ripristinarlo su un altro dispositivo.</string>
+    <string name="backup_replace_title">Ripristina backup</string>
+    <string name="backup_replace_warning">Un ripristino riuscito sostituisce i dati attuali di Wasiyyati. Salva una copia separata dei dati correnti prima di continuare.</string>
+    <string name="backup_replace_action">Ripristina e sostituisci</string>
 </resources>

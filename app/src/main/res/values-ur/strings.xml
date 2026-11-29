@@ -186,4 +186,9 @@
     <string name="will_save_error">وصیت کھولی یا محفوظ نہیں کی جا سکی۔ اسے دوبارہ کھولیں اور پھر کوشش کریں۔</string>
     <string name="will_encrypted_body">آلے پر محفوظ کرتے وقت وصیت کے متن کو خفیہ کیا جاتا ہے۔</string>
     <string name="will_save_final">حتمی وصیت محفوظ کریں</string>
+    <string name="vault_generate_password">پاس ورڈ بنائیں</string>
+    <string name="backup_key_scope">آلے سے وابستہ بیک اپ کے لیے اسی تنصیب کی کلیدیں درکار ہیں۔ کسی دوسرے آلے پر پورٹیبل بیک اپ بحال کرنے کے لیے اس کا پاس فریز محفوظ رکھیں۔</string>
+    <string name="backup_replace_title">بیک اپ بحال کریں</string>
+    <string name="backup_replace_warning">کامیاب بحالی وصیتی میں موجودہ ڈیٹا کو بدل دے گی۔ آگے بڑھنے سے پہلے موجودہ ڈیٹا کا الگ بیک اپ محفوظ کریں۔</string>
+    <string name="backup_replace_action">بحال اور تبدیل کریں</string>
 </resources>

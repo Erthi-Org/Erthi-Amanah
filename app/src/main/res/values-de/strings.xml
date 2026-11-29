@@ -186,4 +186,9 @@
     <string name="will_save_error">Das Testament konnte nicht geöffnet oder gespeichert werden. Öffne es erneut und versuche es noch einmal.</string>
     <string name="will_encrypted_body">Beim Speichern wird der Testamentstext auf deinem Gerät verschlüsselt.</string>
     <string name="will_save_final">Testament endgültig speichern</string>
+    <string name="vault_generate_password">Passwort erzeugen</string>
+    <string name="backup_key_scope">Eine gerätegebundene Sicherung benötigt die Schlüssel dieser Installation. Bewahre die Passphrase der portablen Sicherung auf, um sie auf einem anderen Gerät wiederherzustellen.</string>
+    <string name="backup_replace_title">Sicherung wiederherstellen</string>
+    <string name="backup_replace_warning">Bei erfolgreicher Wiederherstellung werden deine aktuellen Wasiyyati-Daten ersetzt. Sichere deine aktuellen Daten separat, bevor du fortfährst.</string>
+    <string name="backup_replace_action">Wiederherstellen und ersetzen</string>
 </resources>

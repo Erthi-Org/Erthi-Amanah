@@ -186,4 +186,9 @@
     <string name="will_save_error">Hindi mabuksan o mai-save ang testamento. Buksan itong muli at subukan ulit.</string>
     <string name="will_encrypted_body">Ine-encrypt ang teksto ng testamento kapag sine-save sa device mo.</string>
     <string name="will_save_final">I-save ang pinal na testamento</string>
+    <string name="vault_generate_password">Bumuo ng password</string>
+    <string name="backup_key_scope">Kailangan ng backup na nakatali sa device ang mga key ng instalasyong ito. Itago ang passphrase ng portable na backup para maibalik ito sa ibang device.</string>
+    <string name="backup_replace_title">I-restore ang backup</string>
+    <string name="backup_replace_warning">Kapag matagumpay ang pag-restore, papalitan ang kasalukuyan mong data sa Wasiyyati. Itabi ang hiwalay na backup ng kasalukuyang data bago magpatuloy.</string>
+    <string name="backup_replace_action">I-restore at palitan</string>
 </resources>

@@ -186,4 +186,9 @@
     <string name="will_save_error">Impossible d’ouvrir ou d’enregistrer le testament. Rouvrez-le et réessayez.</string>
     <string name="will_encrypted_body">Le texte du testament est chiffré lors de son enregistrement sur l’appareil.</string>
     <string name="will_save_final">Enregistrer le testament définitif</string>
+    <string name="vault_generate_password">Générer un mot de passe</string>
+    <string name="backup_key_scope">Une sauvegarde liée à cet appareil exige les clés de cette installation. Conservez la phrase secrète de la sauvegarde portable pour la restaurer sur un autre appareil.</string>
+    <string name="backup_replace_title">Restaurer une sauvegarde</string>
+    <string name="backup_replace_warning">Si la restauration réussit, elle remplace vos données actuelles dans Wasiyyati. Enregistrez une sauvegarde distincte de vos données avant de continuer.</string>
+    <string name="backup_replace_action">Restaurer et remplacer</string>
 </resources>

@@ -51,7 +51,7 @@ Wasiyyati is a free, open-source Android app from ERTHI for personal wills, a pa
 
 ## Evidence and recovery
 
-[User guide](docs/USER-GUIDE.md) · [Requirements and verified scope](docs/FEATURE-PARITY.md) · [Acceptance and owner decisions](docs/ACCEPTANCE.md) · [Backup and restore formats](docs/BACKUP-FORMAT.md) · [Security](SECURITY.md) · [Privacy draft](PRIVACY.md)
+[User guide](docs/USER-GUIDE.md) · [Requirements and verified scope](docs/FEATURE-PARITY.md) · [1.0 release scope](docs/V1_RELEASE_SCOPE.md) · [Acceptance and owner decisions](docs/ACCEPTANCE.md) · [Backup and restore formats](docs/BACKUP-FORMAT.md) · [Security](SECURITY.md) · [Privacy draft](PRIVACY.md)
 
 ## Legal Notice
 
@@ -72,7 +72,7 @@ cd Erthi-Amanah
 
 The APK is generated at `app/build/outputs/apk/debug/app-debug.apk`.
 
-A signed release APK requires a keystore configured in `keystore.properties` (see [RELEASE.md](RELEASE.md)).
+Production signing and distribution follow the owner-approved [release plan](RELEASE.md).
 
 ## CI / CD
 
