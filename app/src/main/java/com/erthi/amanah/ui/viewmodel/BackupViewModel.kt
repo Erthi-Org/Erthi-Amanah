@@ -1118,11 +1118,16 @@ class BackupViewModel @Inject constructor(
                                 metaJson.getJSONArray("wills"), reEncrypt,
                                 metaJson.optBoolean("portableWillContentPlaintext", false), restoredPaths,
                             )
-                            restoreDebts(metaJson, reEncrypt)
-                            restoreAssets(metaJson, reEncrypt)
-                            restoreEntrusted(metaJson, reEncrypt)
-                            restoreBeneficiaries(metaJson, reEncrypt)
-                            restoreDigitalAccounts(metaJson, reEncrypt)
+                            val protectFields: (String) -> String = when {
+                                !reEncrypt -> { value -> value }
+                                metaJson.optInt("version") in 1..2 -> ::restoreLegacyPortableField
+                                else -> { value -> value.enc() }
+                            }
+                            restoreDebts(metaJson, protectFields)
+                            restoreAssets(metaJson, protectFields)
+                            restoreEntrusted(metaJson, protectFields)
+                            restoreBeneficiaries(metaJson, protectFields)
+                            restoreDigitalAccounts(metaJson, protectFields)
                             restoreDocumentsFromStaged(metaJson.getJSONArray("documents"), restoredPaths)
                             restoreVaultItems(metaJson, reEncrypt)
                             restoreJournalDao.deleteJournal(sessionId)
@@ -1349,88 +1354,94 @@ class BackupViewModel @Inject constructor(
         }
     }
 
-    private suspend fun restoreDebts(root: JSONObject, reEncrypt: Boolean) {
+    private fun restoreLegacyPortableField(value: String): String {
+        val plaintext = try {
+            value.dec()
+        } catch (e: GeneralSecurityException) {
+            throw IllegalArgumentException("تتطلب بعض حقول النسخة القديمة مفاتيح التثبيت الأصلي.", e)
+        } catch (e: IllegalArgumentException) {
+            throw IllegalArgumentException("يتعذّر التحقق من حقل مشفّر في النسخة القديمة.", e)
+        }
+        return plaintext.enc()
+    }
+
+    private suspend fun restoreDebts(root: JSONObject, protect: (String) -> String) {
         val arr = root.getJSONArray("debts")
-        val e: (String) -> String = { raw -> if (reEncrypt) raw.enc() else raw }
         for (i in 0 until arr.length()) {
             val d = arr.getJSONObject(i)
             debtDao.insertDebt(DebtEntity(
                 direction = DebtDirection.valueOf(d.getString("direction")),
-                personName = e(d.getString("personName")),
+                personName = protect(d.getString("personName")),
                 amount = d.getDouble("amount"),
                 currency = d.optString("currency", "EGP"),
                 dueDate = d.optLong("dueDate", 0L).takeIf { it > 0L },
-                description = e(d.optString("description", "")),
-                evidence = e(d.optString("evidence", "")),
+                description = protect(d.optString("description", "")),
+                evidence = protect(d.optString("evidence", "")),
                 status = RepaymentStatus.valueOf(d.getString("status")),
             ))
         }
     }
 
-    private suspend fun restoreAssets(root: JSONObject, reEncrypt: Boolean) {
+    private suspend fun restoreAssets(root: JSONObject, protect: (String) -> String) {
         val arr = root.getJSONArray("assets")
-        val e: (String) -> String = { raw -> if (reEncrypt) raw.enc() else raw }
         for (i in 0 until arr.length()) {
             val a = arr.getJSONObject(i)
             assetDao.insertAsset(AssetEntity(
                 type = AssetType.valueOf(a.getString("type")),
-                name = e(a.getString("name")),
-                description = e(a.optString("description", "")),
+                name = protect(a.getString("name")),
+                description = protect(a.optString("description", "")),
                 estimatedValue = a.optDouble("estimatedValue", 0.0).takeIf { it > 0.0 },
                 currency = a.optString("currency", "EGP"),
-                location = e(a.optString("location", "")),
-                accountReference = e(a.optString("accountReference", "")),
-                notes = e(a.optString("notes", "")),
+                location = protect(a.optString("location", "")),
+                accountReference = protect(a.optString("accountReference", "")),
+                notes = protect(a.optString("notes", "")),
             ))
         }
     }
 
-    private suspend fun restoreEntrusted(root: JSONObject, reEncrypt: Boolean) {
+    private suspend fun restoreEntrusted(root: JSONObject, protect: (String) -> String) {
         val arr = root.getJSONArray("entrusted")
-        val enc: (String) -> String = { raw -> if (reEncrypt) raw.enc() else raw }
         for (i in 0 until arr.length()) {
             val e = arr.getJSONObject(i)
             entrustedDao.insertEntrusted(EntrustedEntity(
-                ownerName = enc(e.getString("ownerName")),
-                ownerPhone = enc(e.optString("ownerPhone", "")),
-                itemDescription = enc(e.getString("itemDescription")),
-                returnInstructions = enc(e.optString("returnInstructions", "")),
-                evidence = enc(e.optString("evidence", "")),
+                ownerName = protect(e.getString("ownerName")),
+                ownerPhone = protect(e.optString("ownerPhone", "")),
+                itemDescription = protect(e.getString("itemDescription")),
+                returnInstructions = protect(e.optString("returnInstructions", "")),
+                evidence = protect(e.optString("evidence", "")),
             ))
         }
     }
 
-    private suspend fun restoreBeneficiaries(root: JSONObject, reEncrypt: Boolean) {
+    private suspend fun restoreBeneficiaries(root: JSONObject, protect: (String) -> String) {
         val arr = root.getJSONArray("beneficiaries")
-        val e: (String) -> String = { raw -> if (reEncrypt) raw.enc() else raw }
         for (i in 0 until arr.length()) {
             val b = arr.getJSONObject(i)
             beneficiaryDao.insertBeneficiary(BeneficiaryEntity(
-                fullName = e(b.getString("fullName")),
+                fullName = protect(b.getString("fullName")),
                 relation = b.optString("relation", ""),
-                phone = e(b.optString("phone", "")),
-                email = e(b.optString("email", "")),
-                nationalId = e(b.optString("nationalId", "")),
+                phone = protect(b.optString("phone", "")),
+                email = protect(b.optString("email", "")),
+                nationalId = protect(b.optString("nationalId", "")),
                 isEmergencyContact = b.optBoolean("isEmergency", false),
                 emergencyPriority = b.optInt("emergencyPriority", 0),
                 canAccessWill = b.optBoolean("canAccessWill", false),
-                notes = e(b.optString("notes", "")),
+                notes = protect(b.optString("notes", "")),
             ))
         }
     }
 
-    private suspend fun restoreDigitalAccounts(root: JSONObject, reEncrypt: Boolean) {
+    private suspend fun restoreDigitalAccounts(root: JSONObject, protect: (String) -> String) {
         val arr = root.getJSONArray("digitalAccounts")
-        val e: (String) -> String = { raw -> if (reEncrypt) raw.enc() else raw }
         for (i in 0 until arr.length()) {
             val da = arr.getJSONObject(i)
             digitalAccountDao.insertAccount(DigitalAccountEntity(
-                platform = e(da.getString("platform")),
-                accountIdentifier = e(da.getString("accountIdentifier")),
-                instructions = e(da.optString("instructions", "")),
+                platform = protect(da.getString("platform")),
+                accountIdentifier = protect(da.getString("accountIdentifier")),
+                instructions = protect(da.optString("instructions", "")),
                 subscriptionCost = da.optDouble("subscriptionCost", 0.0).takeIf { it > 0.0 },
                 currency = da.optString("currency", "EGP"),
-                notes = e(da.optString("notes", "")),
+                notes = protect(da.optString("notes", "")),
             ))
         }
     }

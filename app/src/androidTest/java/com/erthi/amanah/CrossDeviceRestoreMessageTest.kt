@@ -12,6 +12,7 @@ import com.erthi.amanah.data.db.ErthiDatabase
 import com.erthi.amanah.data.db.entity.DocumentEntity
 import com.erthi.amanah.data.db.entity.WillEntity
 import com.erthi.amanah.data.security.CryptoManager
+import com.erthi.amanah.data.security.FieldCipher
 import com.erthi.amanah.data.security.VaultCrypto
 import com.erthi.amanah.ui.viewmodel.BackupState
 import com.erthi.amanah.ui.viewmodel.BackupViewModel
@@ -310,6 +311,8 @@ class CrossDeviceRestoreMessageTest {
         val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", tempArchive)
         val bytes = "Historical plaintext document fixture".encodeToByteArray()
         val passphrase = "synthetic historical format fixture"
+        val fields = FieldCipher(crypto)
+        val originalBeneficiary = "Historical synthetic beneficiary"
 
         for (portable in listOf(false, true)) {
             val invalid = listOf(
@@ -328,7 +331,37 @@ class CrossDeviceRestoreMessageTest {
                 assertNull(db.restoreJournalDao().getPendingJournal())
             }
 
-            writeLegacyJson("old-document.txt", bytes, passphrase, portable)
+            if (portable) {
+                val foreignKey = SecretKeySpec(
+                    KeyGenerator.getInstance("AES").apply { init(256) }.generateKey().encoded, "AES",
+                )
+                val (iv, ciphertext) = BackupCrypto.encrypt(foreignKey, originalBeneficiary.encodeToByteArray())
+                val missingDeviceField = "[enc]" + android.util.Base64.encodeToString(
+                    iv + ciphertext, android.util.Base64.NO_WRAP,
+                )
+                val currentDocument = File.createTempFile("legacy-current-", ".wasi_doc", context.cacheDir)
+                try {
+                    val originalBytes = "Current synthetic document".encodeToByteArray()
+                    currentDocument.outputStream().use { crypto.encryptDocument(originalBytes.inputStream(), it) {} }
+                    db.documentDao().deleteAll()
+                    db.documentDao().insertDocument(
+                        DocumentEntity(title = "Current document", filePath = currentDocument.absolutePath),
+                    )
+                    writeLegacyJson("old-document.txt", bytes, passphrase, true, missingDeviceField)
+                    viewModel.clearState()
+                    viewModel.importPortableBackup(uri, passphrase)
+                    assertTrue(terminalState() is BackupState.Error)
+                    assertEquals("Current", db.willDao().getAllWills().first().single().title)
+                    assertEquals(originalBeneficiary, fields.dec(db.beneficiaryDao().getAllBeneficiaries().first().single().fullName))
+                    assertEquals(currentDocument.absolutePath, db.documentDao().getAllDocuments().first().single().filePath)
+                    assertArrayEquals(originalBytes, decodeDocument(currentDocument))
+                    assertNull(db.restoreJournalDao().getPendingJournal())
+                } finally {
+                    currentDocument.delete()
+                }
+            }
+
+            writeLegacyJson("old-document.txt", bytes, passphrase, portable, fields.enc(originalBeneficiary))
             viewModel.clearState()
             if (portable) viewModel.importPortableBackup(uri, passphrase) else viewModel.importBackup(uri)
             val state = terminalState()
@@ -336,6 +369,7 @@ class CrossDeviceRestoreMessageTest {
             val target = File(db.documentDao().getAllDocuments().first().single().filePath)
             try {
                 assertArrayEquals(bytes, decodeDocument(target))
+                assertEquals(originalBeneficiary, fields.dec(db.beneficiaryDao().getAllBeneficiaries().first().single().fullName))
             } finally {
                 target.delete()
             }
@@ -353,12 +387,15 @@ class CrossDeviceRestoreMessageTest {
     }
 
     // Version 2 JSON fields and binary envelopes from the ed4a745 archive writers.
-    private fun writeLegacyJson(name: String, bytes: ByteArray?, passphrase: String, portable: Boolean) {
+    private fun writeLegacyJson(
+        name: String, bytes: ByteArray?, passphrase: String, portable: Boolean, beneficiary: String? = null,
+    ) {
         val root = JSONObject().apply {
             put("version", 2)
             for (array in listOf("wills", "debts", "assets", "entrusted", "beneficiaries", "digitalAccounts", "vaultItems")) {
                 put(array, JSONArray())
             }
+            beneficiary?.let { put("beneficiaries", JSONArray().put(JSONObject().put("fullName", it))) }
             put("documents", JSONArray().put(JSONObject().apply {
                 put("title", "Historical synthetic document")
                 put("fileName", name)
