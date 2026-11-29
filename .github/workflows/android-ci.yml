@@ -2,7 +2,7 @@ name: Android CI — Build & Test
 
 on:
   push:
-    branches: [ "feature/**", "main" ]
+    branches: [ "feature/**", "security/hardening", "main" ]
   workflow_dispatch:
   pull_request:
     branches: [ "main" ]
@@ -225,6 +225,30 @@ jobs:
           profile: pixel_6
           disable-animations: true
           script: bash .github/scripts/android-15-evidence.sh
+      - name: Summarize Android instrumentation failures
+        if: failure()
+        run: |
+          python3 - <<'PY' >> "$GITHUB_STEP_SUMMARY"
+          from pathlib import Path
+          import xml.etree.ElementTree as ET
+
+          root = Path("app/build/outputs/androidTest-results/connected")
+          failures = set()
+          for report in root.rglob("TEST-*.xml"):
+              try:
+                  suite = ET.parse(report)
+              except ET.ParseError:
+                  continue
+              for case in suite.iter("testcase"):
+                  if case.find("failure") is not None or case.find("error") is not None:
+                      failures.add((case.get("classname", ""), case.get("name", "")))
+          print("### Android 15 instrumentation")
+          if failures:
+              for classname, name in sorted(failures):
+                  print(f"- `{classname}.{name}`")
+          else:
+              print("No failing test cases were recorded in the XML reports. Check the failed job step.")
+          PY
       - name: Upload emulator evidence
         if: always()
         uses: actions/upload-artifact@v4
