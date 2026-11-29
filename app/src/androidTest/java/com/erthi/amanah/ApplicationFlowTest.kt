@@ -94,19 +94,14 @@ class ApplicationFlowTest {
         compose.onNodeWithContentDescription(text(R.string.documents_add_record)).performClick()
         clickText(R.string.documents_attach)
         val deadline = SystemClock.elapsedRealtime() + 12_000
-        var activityDump: String
+        var focusedWindow: String
         do {
-            activityDump = shell("dumpsys activity activities")
-            if ("android.intent.action.OPEN_DOCUMENT" in activityDump ||
-                activityDump.lineSequence().any { "ResumedActivity" in it && "documentsui" in it }) {
-                break
-            }
+            focusedWindow = shell("dumpsys window windows").lineSequence()
+                .firstOrNull { "mCurrentFocus=" in it }.orEmpty()
+            if ("documentsui" in focusedWindow) break
             SystemClock.sleep(300)
         } while (SystemClock.elapsedRealtime() < deadline)
-        check("android.intent.action.OPEN_DOCUMENT" in activityDump ||
-            activityDump.lineSequence().any { "ResumedActivity" in it && "documentsui" in it }) {
-            activityDump.lineSequence().filter { "ResumedActivity" in it }.joinToString()
-        }
+        check("documentsui" in focusedWindow) { "Document picker did not gain focus: $focusedWindow" }
         shell("input keyevent ${KeyEvent.KEYCODE_BACK}")
         waitForText(R.string.documents_empty)
         compose.onAllNodesWithTag("unlock-entry").assertCountEquals(0)

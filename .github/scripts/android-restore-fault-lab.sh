@@ -65,42 +65,73 @@ provider_cases() {
         fi
     }
 
-    verify_provider() {
-        instrument "$1" provider > "$reports/$1.txt"
-        grep -Fx 'OK (1 test)' "$reports/$1.txt"
+    provider_importer=
+    wait_for_target_file() {
+        local attempt
+        for ((attempt=0; attempt<100; attempt++)); do
+            if adb shell run-as "$package" test -f "files/$1"; then
+                return 0
+            fi
+            kill -0 "$provider_importer" 2>/dev/null || break
+            sleep 0.2
+        done
+        echo "Timed out waiting for the instrumented app: $1" >&2
+        return 1
+    }
+
+    begin_provider_test() {
+        adb shell run-as "$package" rm -f files/provider-ready files/provider-continue \
+            files/provider-revoke-ready files/provider-revoked
+        instrument "$1" provider > "$reports/$1.txt" &
+        provider_importer=$!
+        wait_for_target_file provider-ready
+        # Starting an instrumentation session can clear the target's transient grants.
+        # Grant after the actual recipient process has already entered the test.
+        provider_grant grant
+        adb shell run-as "$package" touch files/provider-continue
+    }
+
+    finish_provider_test() {
+        wait "$provider_importer"
+        if ! grep -Fx 'OK (1 test)' "$reports/$1.txt"; then
+            cat "$reports/$1.txt"
+            return 1
+        fi
         grep -F "PROVIDER_OK $1" "$reports/$1.txt" | tee -a "$reports/summary.txt"
     }
 
-    provider_grant grant
-    verify_provider provider-granted
-    verify_provider provider-interrupted-write
+    for phase in provider-granted provider-interrupted-write; do
+        begin_provider_test "$phase"
+        finish_provider_test "$phase"
+    done
     test "$(adb shell run-as "$test_package" stat -c %s files/partial | tr -d '\r')" = 64
 
     adb shell run-as "$test_package" rm -f files/stream-pid
-    instrument provider-disconnected provider > "$reports/provider-disconnected.txt" &
-    local importer=$!
+    begin_provider_test provider-disconnected
     local provider_pid=
     for ((attempt=0; attempt<120; attempt++)); do
         provider_pid=$(adb shell run-as "$test_package" cat files/stream-pid 2>/dev/null | tr -d '\r' || true)
         [[ "$provider_pid" =~ ^[0-9]+$ ]] && break
-        kill -0 "$importer" 2>/dev/null || break
+        kill -0 "$provider_importer" 2>/dev/null || break
         sleep 0.25
     done
     [[ "$provider_pid" =~ ^[0-9]+$ ]]
     adb shell pidof "$test_package" | tr -d '\r' | grep -Fx "$provider_pid"
     adb shell run-as "$test_package" kill -9 "$provider_pid"
-    wait "$importer"
+    finish_provider_test provider-disconnected
     if adb shell pidof "$test_package" | tr -d '\r' | grep -Fxq "$provider_pid"; then
         echo "Provider process survived forced disconnection" >&2
         return 1
     fi
-    grep -Fx 'OK (1 test)' "$reports/provider-disconnected.txt"
-    grep -F "PROVIDER_OK provider-disconnected" "$reports/provider-disconnected.txt" | tee -a "$reports/summary.txt"
 
+    begin_provider_test provider-revoked
+    wait_for_target_file provider-revoke-ready
     provider_grant revoke
-    verify_provider provider-revoked
-    provider_grant grant
-    verify_provider provider-retry
+    adb shell run-as "$package" touch files/provider-revoked
+    finish_provider_test provider-revoked
+
+    begin_provider_test provider-retry
+    finish_provider_test provider-retry
 }
 
 cancellation_cases() {

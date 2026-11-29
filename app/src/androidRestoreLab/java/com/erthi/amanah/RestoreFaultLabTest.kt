@@ -127,6 +127,7 @@ class RestoreFaultLabTest {
                     })
                 }
                 "provider-disconnected" -> {
+                    awaitProviderSignal("provider-ready", "provider-continue")
                     assertDataset("original")
                     val uri = DocumentsContract.buildDocumentUri(
                         RestoreLabDocumentsProvider.AUTHORITY, RestoreLabDocumentsProvider.INTERRUPTED,
@@ -143,24 +144,26 @@ class RestoreFaultLabTest {
                 }
                 "provider-granted", "provider-revoked", "provider-retry", "provider-interrupted-write" -> {
                     val phase = arguments.getString("labPhase")
+                    awaitProviderSignal("provider-ready", "provider-continue")
                     val uri = DocumentsContract.buildDocumentUri(
                         RestoreLabDocumentsProvider.AUTHORITY, RestoreLabDocumentsProvider.ARCHIVE,
                     )
-                    val access = context.checkUriPermission(
+                    fun access() = context.checkUriPermission(
                         uri, Process.myPid(), Process.myUid(), Intent.FLAG_GRANT_READ_URI_PERMISSION,
                     )
+                    assertEquals(PackageManager.PERMISSION_GRANTED, access())
+                    val providerBytes = requireNotNull(context.contentResolver.openInputStream(uri)).use { it.readBytes() }
+                    assertArrayEquals(archive.readBytes(), providerBytes)
                     if (phase == "provider-revoked") {
                         assertDataset("original")
-                        assertEquals(PackageManager.PERMISSION_DENIED, access)
+                        awaitProviderSignal("provider-revoke-ready", "provider-revoked")
+                        assertEquals(PackageManager.PERMISSION_DENIED, access())
                         assertThrows(SecurityException::class.java) { context.contentResolver.openInputStream(uri)?.close() }
                         viewModel.importPortableBackup(uri, PASSPHRASE)
                         assertEquals(BackupState.Error(BackupViewModel.ERROR_IMPORT_DOCUMENT), result())
                         assertDataset("original")
                         assertNull(db.restoreJournalDao().getPendingJournal())
                     } else {
-                        assertEquals(PackageManager.PERMISSION_GRANTED, access)
-                        val providerBytes = requireNotNull(context.contentResolver.openInputStream(uri)).use { it.readBytes() }
-                        assertArrayEquals(archive.readBytes(), providerBytes)
                         if (phase == "provider-retry") {
                             viewModel.importPortableBackup(uri, PASSPHRASE)
                             val state = result()
@@ -224,6 +227,14 @@ class RestoreFaultLabTest {
             RestoreFiles.labObserver = null
             vault.lock()
             db.close()
+        }
+    }
+
+    private suspend fun awaitProviderSignal(ready: String, signal: String) {
+        check(File(context.filesDir, ready).createNewFile())
+        val marker = File(context.filesDir, signal)
+        withTimeout(25_000) {
+            while (!marker.exists()) delay(100)
         }
     }
 
