@@ -66,10 +66,10 @@ fun VideoWillScreen(
 
     // ── Recording state ───────────────────────────────────────────────────────
     var isRecording        by remember { mutableStateOf(false) }
-    var durationSec        by remember { mutableStateOf(0) }
+    var durationSec        by remember { mutableIntStateOf(0) }
     var currentRecording   by remember { mutableStateOf<Recording?>(null) }
     var recordedTempFile   by remember { mutableStateOf<File?>(null) }
-    var cameraFacing       by remember { mutableStateOf(CameraSelector.LENS_FACING_FRONT) }
+    var cameraFacing       by remember { mutableIntStateOf(CameraSelector.LENS_FACING_FRONT) }
     var showCancelConfirm  by remember { mutableStateOf(false) }
     var showSaveDialog     by remember { mutableStateOf(false) }
     var saveTitle          by remember { mutableStateOf("") }

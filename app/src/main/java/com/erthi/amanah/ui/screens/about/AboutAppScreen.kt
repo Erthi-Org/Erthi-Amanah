@@ -61,7 +61,11 @@ fun AboutErthiScreen(onBack: () -> Unit) {
         val intent = android.content.Intent(android.content.Intent.ACTION_SENDTO).apply {
             data = android.net.Uri.parse("mailto:info@erthi.org")
         }
-        if (intent.resolveActivity(context.packageManager) != null) context.startActivity(intent)
+        try {
+            context.startActivity(intent)
+        } catch (_: android.content.ActivityNotFoundException) {
+            android.widget.Toast.makeText(context, R.string.about_email_app_missing, android.widget.Toast.LENGTH_SHORT).show()
+        }
     }
 
     Scaffold(

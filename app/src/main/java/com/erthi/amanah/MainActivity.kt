@@ -17,13 +17,17 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.hilt.navigation.compose.hiltViewModel
+import com.erthi.amanah.data.security.SensitiveClipboard
 import com.erthi.amanah.ui.navigation.ErthiNavGraph
 import com.erthi.amanah.ui.theme.ErthiAmanaTheme
 import com.erthi.amanah.ui.viewmodel.AuthViewModel
 import dagger.hilt.android.AndroidEntryPoint
+import javax.inject.Inject
 
 @AndroidEntryPoint
 class MainActivity : AppCompatActivity() {
+
+    @Inject lateinit var sensitiveClipboard: SensitiveClipboard
 
     private var authViewModel: AuthViewModel? = null
 
@@ -82,6 +86,11 @@ class MainActivity : AppCompatActivity() {
             clearPicker()
         }
         super.onActivityResult(requestCode, resultCode, data)
+    }
+
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (hasFocus) sensitiveClipboard.clearExpired()
     }
 
     override fun onUserLeaveHint() {

@@ -149,7 +149,7 @@ class CrossDeviceRestoreMessageTest {
         val title = "Synthetic provider fixture"
         val passphrase = "synthetic-provider-passphrase"
         runBlocking { db.willDao().insertWill(WillEntity(title = title, content = title)) }
-        tempArchive = File.createTempFile("provider-backup-", ".wasi", context.cacheDir)
+        tempArchive = newProviderArchive("provider-backup-")
         val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", tempArchive)
         assertEquals("content", uri.scheme)
 
@@ -175,7 +175,7 @@ class CrossDeviceRestoreMessageTest {
     fun legacyBak3AttachmentMustAuthenticateBeforeReplacingData() = runBlocking {
         val canary = "Synthetic original will"
         db.willDao().insertWill(WillEntity(title = canary, content = canary))
-        tempArchive = File.createTempFile("legacy-bak3-", ".wasi", context.cacheDir)
+        tempArchive = newProviderArchive("legacy-bak3-")
         val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", tempArchive)
         val passphrase = "synthetic-legacy-archive-passphrase"
         val content = "Synthetic legacy document".encodeToByteArray()
@@ -257,6 +257,11 @@ class CrossDeviceRestoreMessageTest {
             out.writeInt(documentCiphertext.size)
             out.write(documentCiphertext)
         }
+    }
+
+    private fun newProviderArchive(prefix: String): File {
+        val exports = File(context.filesDir, "exports").apply { mkdirs() }
+        return File.createTempFile(prefix, ".wasi", exports)
     }
 
     // ── Helpers ──────────────────────────────────────────────────────────────

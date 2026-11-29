@@ -159,4 +159,8 @@
     <string name="preview_too_large">تتعذر معاينة ملف يتجاوز 12 ميبيبايت.</string>
     <string name="preview_unsupported">المعاينة متاحة لصور JPEG وPNG وWebP.</string>
     <string name="preview_failed">تعذّر فتح المرفق. تحقق من سلامة الملف ومفتاح التشفير.</string>
+    <string name="about_email_app_missing">لا يوجد تطبيق بريد إلكتروني متاح</string>
+    <string name="vault_show_password">إظهار كلمة المرور</string>
+    <string name="vault_hide_password">إخفاء كلمة المرور</string>
+    <string name="vault_copy_password">نسخ كلمة المرور مؤقتًا</string>
 </resources>

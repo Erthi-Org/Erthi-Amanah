@@ -4,7 +4,7 @@
 
 يحفظ وصيتي الوصايا والخزنة والوثائق وبيانات المستفيدين والإعدادات داخل مساحة التطبيق على جهازك. تُشفّر الحقول الحساسة والمرفقات المدعومة، وقد تبقى بعض العناوين والبيانات الوصفية داخل قاعدة البيانات المحلية. يحتفظ التطبيق بمُتحقّق مشتق من PIN وملح عشوائي. يتولى Android التحقق البيومتري.
 
-تستطيع اختيار إنشاء نسخة محمولة مشفرة بعبارة مرور أو نسخة مرتبطة بمفاتيح جهازك. عند اختيار حفظ النسخة عبر منتقي الملفات، يستلمها المزوّد الذي تختاره. وعند استخدام Google Drive، يحصل Google على بيانات الحساب اللازمة للتفويض والنسخة المشفرة وبياناتها الوصفية، بحسب سياساته. تبقى عبارة المرور ومفاتيح التشفير خارج ملف النسخة المصدّر. قد تنقل المشاركة الصريحة أو رسائل الطوارئ المعلومات التي تختارها إلى تطبيق آخر أو مستلم.
+تستطيع اختيار إنشاء نسخة محمولة مشفرة بعبارة مرور أو نسخة مرتبطة بمفاتيح جهازك. عند اختيار حفظ النسخة عبر منتقي الملفات، يستلمها المزوّد الذي تختاره. وعند استخدام Google Drive، يحصل Google على بيانات الحساب اللازمة للتفويض والنسخة المشفرة وبياناتها الوصفية، بحسب سياساته. تبقى عبارة المرور ومفاتيح التشفير خارج ملف النسخة المصدّر. قد تنقل المشاركة الصريحة أو رسائل الطوارئ المعلومات التي تختارها إلى تطبيق آخر أو مستلم. يضع خيار النسخ في الخزنة كلمة المرور في حافظة Android بعلامة حساسة، ويحاول التطبيق مسحها بعد 30 ثانية عندما تسمح المنصة بالوصول إليها.
 
 تستخدم ميزات التسجيل الميكروفون والكاميرا بإذن المستخدم. يستخدم التطبيق إمكانات Android للمصادقة والملفات، والاتصال للوظائف السحابية الاختيارية. لا يلزم إنشاء حساب وصيتي.
 
@@ -14,7 +14,7 @@
 
 Wasiyyati stores wills, vault records, attachments, beneficiary details and preferences in app-private Android storage. The app encrypts sensitive fields and supported attachments. Some labels and metadata remain in the local database. A salted PIN verifier is stored locally. Android performs biometric verification.
 
-You can export an encrypted archive to a destination you choose. A device-bound archive requires the original Keystore key. A portable archive uses a separate passphrase. If you select a document provider, it receives the exported encrypted file. The optional Google Drive integration sends the archive and relevant file metadata under the selected Google account and Google's policies. The app keeps the passphrase and raw encryption keys outside the exported archive. Explicit sharing or emergency actions may send the data you selected to another app or recipient.
+You can export an encrypted archive to a destination you choose. A device-bound archive requires the original Keystore key. A portable archive uses a separate passphrase. If you select a document provider, it receives the exported encrypted file. The optional Google Drive integration sends the archive and relevant file metadata under the selected Google account and Google's policies. The app keeps the passphrase and raw encryption keys outside the exported archive. Explicit sharing or emergency actions may send the data you selected to another app or recipient. If you copy a password, the app marks its Android clipboard entry as sensitive and attempts to clear that entry after 30 seconds when Android grants clipboard access.
 
 The app requests microphone and camera access when recording features need them. Android manages biometric authentication and document access. Optional cloud features use the network. Wasiyyati has no mandatory account, advertising SDK or ERTHI vault server.
 

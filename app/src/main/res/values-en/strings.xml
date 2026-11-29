@@ -171,4 +171,8 @@
 
     <!-- Quran attribution -->
     <string name="quran_attribution">Al-Baqarah 2:180 (excerpt)</string>
+    <string name="about_email_app_missing">No email app is available</string>
+    <string name="vault_show_password">Show password</string>
+    <string name="vault_hide_password">Hide password</string>
+    <string name="vault_copy_password">Copy password temporarily</string>
 </resources>

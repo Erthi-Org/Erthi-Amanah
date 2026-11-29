@@ -21,6 +21,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -29,6 +30,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
+import com.erthi.amanah.R
 import com.erthi.amanah.data.db.entity.VaultCategory
 import com.erthi.amanah.data.db.entity.VaultItemEntity
 import com.erthi.amanah.ui.components.EmptyState
@@ -159,10 +161,12 @@ fun PasswordVaultScreen(
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     items(filtered, key = { it.id }) { item ->
+                        val clipboardLabel = stringResource(R.string.app_name)
                         VaultCard(
                             item = item,
                             onEdit = { editingItem = item },
                             onDelete = { viewModel.deleteItem(item) },
+                            onCopyPassword = { viewModel.copyPassword(clipboardLabel, item.password) },
                         )
                     }
                     item { Spacer(Modifier.height(80.dp)) }
@@ -192,8 +196,13 @@ private fun CategoryChip(label: String, selected: Boolean, onClick: () -> Unit) 
 }
 
 @Composable
-private fun VaultCard(item: VaultItemEntity, onEdit: () -> Unit, onDelete: () -> Unit) {
-    var passwordVisible by remember { mutableStateOf(false) }
+private fun VaultCard(
+    item: VaultItemEntity,
+    onEdit: () -> Unit,
+    onDelete: () -> Unit,
+    onCopyPassword: () -> Unit,
+) {
+    var passwordVisible by remember(item.updatedAt) { mutableStateOf(false) }
     var showDeleteConfirm by remember { mutableStateOf(false) }
 
     if (showDeleteConfirm) {
@@ -259,11 +268,23 @@ private fun VaultCard(item: VaultItemEntity, onEdit: () -> Unit, onDelete: () ->
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
-                IconButton(onClick = { passwordVisible = !passwordVisible }, modifier = Modifier.size(28.dp)) {
+                IconButton(onClick = { passwordVisible = !passwordVisible }) {
                     OrnamentalIcon(
                         if (passwordVisible) Icons.Default.VisibilityOff else Icons.Default.Visibility,
-                        null, tint = VaultColor, modifier = Modifier.size(16.dp),
+                        stringResource(if (passwordVisible) R.string.vault_hide_password else R.string.vault_show_password),
+                        tint = VaultColor,
+                        modifier = Modifier.size(20.dp),
                     )
+                }
+                if (passwordVisible) {
+                    IconButton(onClick = onCopyPassword) {
+                        OrnamentalIcon(
+                            Icons.Default.ContentCopy,
+                            stringResource(R.string.vault_copy_password),
+                            tint = VaultColor,
+                            modifier = Modifier.size(20.dp),
+                        )
+                    }
                 }
             }
         }

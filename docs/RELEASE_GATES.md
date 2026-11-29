@@ -11,6 +11,8 @@ The development candidate is reviewed in [PR #4](https://github.com/Erthi-Org/Er
 
 - New portable exports use BAK5. Check wrong-passphrase, footer tampering, truncation, trailing bytes and successful import across independent Keystores. A synthetic BAK3 fixture derived from the checked-in historical writer exercises valid legacy attachments, damage and unavailable keys through an Android FileProvider. W04 passed at `287078c`. Other historical fixtures and provider-side interruption testing remain open for W03. [Android evidence](https://github.com/Erthi-Org/Erthi-Amanah/actions/runs/46282917551/job/141408941155)
 
+- The vault offers explicit copying after revealing a password. Verify the sensitive clipboard flag, expiry with foreground access, OS restrictions while backgrounded and preservation of a newer clipboard entry. [Debug Lint triage](LINT-TRIAGE.md)
+
 ## Open acceptance criteria
 
 | Gate | Test or decision still required |

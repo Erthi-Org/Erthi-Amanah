@@ -1,6 +1,7 @@
 package com.erthi.amanah.ui.screens.emergency
 
 import com.erthi.amanah.ui.components.OrnamentalIcon
+import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.net.Uri
 import androidx.compose.foundation.background
@@ -56,36 +57,18 @@ fun EmergencyScreen(
     }
 
     fun sendSos() {
-        val phones = emergencyContacts.map { it.phone }.filter { it.isNotBlank() }
+        val phone = emergencyContacts.firstOrNull { it.phone.isNotBlank() }?.phone.orEmpty()
         val body = "🆘 طارئ — أحتاج مساعدة عاجلة. يُرجى الاتصال بي فوراً."
-        if (phones.isNotEmpty()) {
-            // Send to all contacts one by one via SMS chooser
-            val firstPhone = phones.first()
-            val smsIntent = Intent(Intent.ACTION_SENDTO).apply {
-                data = Uri.parse("smsto:$firstPhone")
-                putExtra("sms_body", body)
+        val sms = Intent(Intent.ACTION_SENDTO, Uri.fromParts("smsto", phone, null))
+            .putExtra("sms_body", body)
+        try {
+            context.startActivity(sms)
+        } catch (_: ActivityNotFoundException) {
+            val share = Intent(Intent.ACTION_SEND).apply {
+                type = "text/plain"
+                putExtra(Intent.EXTRA_TEXT, body)
             }
-            if (smsIntent.resolveActivity(context.packageManager) != null) {
-                context.startActivity(smsIntent)
-            } else {
-                context.startActivity(Intent.createChooser(
-                    Intent(Intent.ACTION_SEND).apply { type = "text/plain"; putExtra(Intent.EXTRA_TEXT, body) },
-                    "إرسال استغاثة",
-                ))
-            }
-        } else {
-            val smsIntent = Intent(Intent.ACTION_SENDTO).apply {
-                data = Uri.parse("smsto:")
-                putExtra("sms_body", body)
-            }
-            if (smsIntent.resolveActivity(context.packageManager) != null) {
-                context.startActivity(smsIntent)
-            } else {
-                context.startActivity(Intent.createChooser(
-                    Intent(Intent.ACTION_SEND).apply { type = "text/plain"; putExtra(Intent.EXTRA_TEXT, body) },
-                    "إرسال استغاثة",
-                ))
-            }
+            context.startActivity(Intent.createChooser(share, "إرسال استغاثة"))
         }
     }
 

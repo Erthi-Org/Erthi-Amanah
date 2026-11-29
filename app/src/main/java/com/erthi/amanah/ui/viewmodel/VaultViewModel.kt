@@ -5,6 +5,7 @@ import androidx.lifecycle.viewModelScope
 import com.erthi.amanah.data.db.dao.VaultItemDao
 import com.erthi.amanah.data.db.entity.VaultCategory
 import com.erthi.amanah.data.db.entity.VaultItemEntity
+import com.erthi.amanah.data.security.SensitiveClipboard
 import com.erthi.amanah.data.security.VaultCrypto
 import com.erthi.amanah.data.security.mapVaultFields
 import com.erthi.amanah.util.PasswordStrength
@@ -21,6 +22,7 @@ import javax.inject.Inject
 class VaultViewModel @Inject constructor(
     private val dao: VaultItemDao,
     private val crypto: VaultCrypto,
+    private val clipboard: SensitiveClipboard,
 ) : ViewModel() {
 
     val items: StateFlow<List<VaultItemEntity>> = dao.getAllItems()
@@ -64,6 +66,10 @@ class VaultViewModel @Inject constructor(
 
     fun deleteItem(item: VaultItemEntity) {
         viewModelScope.launch { dao.delete(item) }
+    }
+
+    fun copyPassword(label: String, password: String) {
+        clipboard.copy(label, password)
     }
 
     fun generatePassword(
