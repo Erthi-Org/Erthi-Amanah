@@ -97,6 +97,11 @@ if (providers.gradleProperty("installedUpgradeTest").orNull == "true") {
 }
 
 dependencies {
+    constraints {
+        implementation(libs.guava) {
+            because("Use the patched Android runtime variant for CVE-2026-102554")
+        }
+    }
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.lifecycle.runtime.ktx)
     implementation(libs.androidx.lifecycle.viewmodel.compose)
