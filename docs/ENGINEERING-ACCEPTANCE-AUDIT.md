@@ -1,0 +1,30 @@
+# Wasiyyati open engineering acceptance
+
+This audit starts from the owner-authorized `security/hardening` reference at `7d8b31b`. It uses the 22 open rows in the fixed reconstruction. The reference passed 115 JVM tests and 32 Android tests. Its signed Debug fixture exercised 4→4 replacement and 4→5 upgrade on APIs 26 and 35, both followed by data checks, and BAK5 restore on an independent emulator. [Reference CI](https://github.com/Erthi-Org/Erthi-Amanah/actions/runs/46286167944)
+
+| ID | Status and current evidence | Risk or dependency | Shortest remaining acceptance |
+| --- | --- | --- | --- |
+| W03 | Partial. BAK5 seal, BAK3 Android fixture and legacy reader hardening | Historical media and writer provenance. Weak historical binding and constrained parsers | Complete the per-writer archive corpus, including authentic legacy media, invalid framing, oversized inputs, missing data and both export paths |
+| W06 | Partial. Journal and ownership regressions, new real process-death lane | A restart can leave abandoned staging. Corrupt journals need operator investigation | Run the twelve checkpoints and confirm original or restored records, ownership, attachment bytes and journal recovery. Record results per SHA |
+| W07 | Partial. FileProvider and new isolated provider/capacity lab | URI lifetime, partial provider publication and low space | Confirm actual revoke/regrant and kernel ENOSPC reports. Exercise independently exhausted destination storage, cancellation, provider disconnection and reboot |
+| W09 | Blocked. Emulator independent Keystore evidence under W05 | Actual hardware backing, key invalidation, device credential and Work Profile | Approved hardware matrix for key properties, credential changes, loss and recovery |
+| W11 | Partial. PIN replacement reauthenticates current PIN and preserves the vault | Lockout across clock changes, process death and reboot | Inject both wall-clock directions, reboot and interrupt PIN change. Check old/new verifier and key-envelope atomicity |
+| W12 | Blocked. PIN fallback and BiometricPrompt path wired | OEM behavior, enrollment change and invalidated keys | Approved hardware test with enrollment, cancel, failure, biometric lockout, credential change and PIN fallback |
+| W14 | Partial. Protected windows validated under W13 | Recents, screen recording, rotation, recreation and external display | Test actual Android surfaces while revealing synthetic contents, transition to background and rotate |
+| W15 | Partial. Six categories, search, generator and sensitive clipboard evidence | Clipboard expiration can depend on OS foreground access | Complete UI CRUD and secure-copy expiration tests, preserving any newer clip. Verify session expiry and lock transitions |
+| W17 | Partial. Encrypted drafts, edits and search | Missing per-will attachment linkage and safe export acceptance | Confirm Room-acknowledged updates, attachment ownership, crash during edit and secure export without leaking bytes |
+| W19 | Partial. Contact updates isolated from local will preference | Per-record authority and audit schema are incomplete | Add scoped grants and transactional revocation evidence. Verify PIN and replay after revocation with synthetic data |
+| W20 | Blocked. Workflow proposal only | Legal, scholarly, identity, dispute and key-custody approvals | Keep the production gate closed. Demonstrate a synthetic dual-review, hold and revoke flow for owner review |
+| W21 | Partial. Encrypted audio persistence and tamper rejection | Device recording lifecycle, physical camera/microphone and restore | Test explicit permission and user cancellation, interruption and independent recovery of both real synthetic media formats |
+| W22 | Partial. Direct Drive adapter and encrypted transfer | Needs approved OAuth account, quotas and network behavior | Test scope, upload/download, revocation, expiry and retry with a designated Drive account |
+| W23 | Partial. Shared transfer interface and documented provider options | Real installations, accounts and approved scopes | Run document-provider conformance per provider. Validate native integration separately where authorized |
+| W24 | Partial. Current branded screens and localized resources | Both themes, bidi coverage and asset approval | Compare actual light/dark screens in Arabic and English, long labels and mixed-direction text. Confirm bundled rights |
+| W25 | Partial. Compose semantics serve current interactive controls | Needs human assistive-technology acceptance | Cover TalkBack, Switch Access, keyboard, contrast and 200% font. Verify hidden secrets remain out of semantics |
+| W26 | Partial. Three paired process-cold/PSS samples on the same API 35 runner | Sample size and hardware battery/frame behavior | Repeat controlled runs with a larger dataset, report median/P95 as appropriate and add I/O, frames and battery |
+| W27 | Partial. Threat model and self-review | Independent review required | Map MASVS controls to evidence and submit a scoped review of cryptography, storage, platform, authorization and privacy |
+| W28 | Partial. Reference Lint inventory and priority fixes | 179 warnings at the reference | Classify the current report and add regressions for confirmed security/correctness findings |
+| W30 | Partial. CycloneDX, artifact digests and inherited license inventory | Bundled asset rights and upstream artifact verification | Review upstream notices and bundled assets. Validate authoritative hashes and current advisory scope |
+| W31 | Partial. Fifteen actual Android screenshots | Uncaptured journeys and locale/theme matrix | Capture remaining screens under realistic UI interactions using synthetic data and isolation for restricted screens |
+| W32 | Blocked. Signing and publication gates documented | Owner approval, data safety declaration, privacy, key custody and store requirements | Complete owner review and validate current distribution requirements before any signed production or store activity |
+
+[Fixed matrix](FEATURE-PARITY.md) · [Restore fault lab](RESTORE-FAULT-LAB.md) · [Release gates](RELEASE_GATES.md) · [Approval packet](ACCEPTANCE.md)

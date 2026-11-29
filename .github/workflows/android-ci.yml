@@ -412,6 +412,7 @@ jobs:
           arch: x86_64
           target: google_apis
           profile: pixel_6
+          disk-size: 1024M
           disable-animations: true
           script: bash .github/scripts/android-restore-fault-lab.sh
       - name: Upload Android fault-lab evidence

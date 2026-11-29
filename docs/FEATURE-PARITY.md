@@ -1,6 +1,6 @@
 # Wasiyyati requirements and evidence
 
-The original 32-row matrix and its identifiers were absent from the published branch at `eb75faf`. The IDs below belong to this reconstruction from the owner’s release brief and repository. They do not map to historical IDs or reconstruct historical results. Keep these 32 rows and their acceptance criteria stable. The initial evidence comes from [CI for eb75faf](https://github.com/Erthi-Org/Erthi-Amanah/actions/runs/46261947934). Refer to [release gates](RELEASE_GATES.md) for approvals and device work.
+The original 32-row matrix and its identifiers were absent from the published branch at `eb75faf`. The IDs below belong to this reconstruction from the owner’s release brief and repository. They do not map to historical IDs or reconstruct historical results. Keep these 32 rows and their acceptance criteria stable. The initial evidence comes from [CI for eb75faf](https://github.com/Erthi-Org/Erthi-Amanah/actions/runs/46261947934). Refer to [release gates](RELEASE_GATES.md) for approvals and device work and the [open-row audit](ENGINEERING-ACCEPTANCE-AUDIT.md) for evidence, risks and remaining tests.
 
 Verified requires the acceptance evidence for the stated scope. Implemented has code or automation and awaits its acceptance result. Partial covers a subset of the requirement. Missing has no implementation evidence. Blocked requires an external integration, device, approval, or policy decision.
 

@@ -78,3 +78,8 @@ provider_grant revoke
 verify_provider provider-revoked
 provider_grant grant
 verify_provider provider-retry
+
+# Exercise capacity on the disposable emulator's bounded userdata image last.
+instrument internal-storage capacity > "$reports/internal-storage.txt"
+grep -Fx 'OK (1 test)' "$reports/internal-storage.txt"
+grep -F 'STORAGE_OK ENOSPC' "$reports/internal-storage.txt" | tee -a "$reports/summary.txt"

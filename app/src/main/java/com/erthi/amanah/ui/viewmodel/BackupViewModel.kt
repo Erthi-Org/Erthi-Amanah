@@ -669,6 +669,7 @@ class BackupViewModel @Inject constructor(
         val metaCt = ByteArray(metaCtLen); din.readFully(metaCt)
         val metaBytes = crypto.decrypt(CryptoManager.EncryptedData(metaIv, metaCt))
         val metaJson = JSONObject(String(metaBytes, Charsets.UTF_8))
+        require(metaJson.optInt("version") == 3) { "إصدار الأرشيف غير مدعوم" }
         val sessionId = RestoreFiles.ROLLBACK_SESSION_PREFIX + UUID.randomUUID()
         val stagingDir = RestoreFiles.createStaging(context.filesDir, sessionId)
         val stagedFiles = mutableListOf<StagedFile>()
@@ -687,11 +688,16 @@ class BackupViewModel @Inject constructor(
                 validateFileId(fileId)
                 require(seenIds.add(fileId)) { "معرف ملف مكرر في النسخة: $fileId" }
                 val stagingFile = File(stagingDir, fileId)
-                stageFileFromDeviceArchive(din, stagingFile)
+                stageFileFromDeviceArchive(
+                    din, stagingFile, fileId.startsWith("doc_"),
+                )
                 stagedByFileId[fileId] = stagingFile
             }
             require(din.read() == -1) { "Trailing archive data" }
             buildStagedFilesFromStreamingMetadata(metaJson, stagedByFileId, stagedFiles)
+            require(stagedFiles.size == fileCount) { "ملفات الأرشيف لا تطابق بياناته الوصفية" }
+            val documents = File(context.filesDir, "documents")
+            stagedFiles.filter { it.final.parentFile == documents }.forEach(::validateStagedDeviceDocument)
             journalOwned = true
             restoreAllStagedWithJournal(metaJson, sessionId, stagingDir, stagedFiles, reEncrypt = false)
         } catch (e: Exception) {
@@ -702,15 +708,41 @@ class BackupViewModel @Inject constructor(
         }
     }
 
-    private fun stageFileFromDeviceArchive(din: DataInputStream, stagingFile: File) {
+    private fun stageFileFromDeviceArchive(din: DataInputStream, stagingFile: File, isDocument: Boolean) {
         val chunkCount = din.readInt()
         require(chunkCount in 1..MAX_CHUNK_COUNT) { "عدد الأجزاء غير صالح: $chunkCount" }
+        var total = 0L
         stagingFile.outputStream().buffered().use { out ->
             repeat(chunkCount) {
                 val rawLen = din.readInt()
                 require(rawLen in 0..MAX_CHUNK_BYTES) { "حجم الجزء غير صالح: $rawLen" }
+                total += rawLen
+                require(!isDocument || total <= DocumentEncryption.MAX_BYTES + DocumentEncryption.ENVELOPE_OVERHEAD) {
+                    "حجم المستند يتجاوز الحد المسموح به"
+                }
                 val raw = ByteArray(rawLen); din.readFully(raw)
                 out.write(raw)
+            }
+        }
+    }
+
+    private fun validateStagedDeviceDocument(document: StagedFile) {
+        val input = document.staged.inputStream().buffered()
+        input.use {
+            val size = document.staged.length()
+            require(size <= DocumentEncryption.MAX_BYTES + DocumentEncryption.ENVELOPE_OVERHEAD)
+            val key = crypto.getOrCreateKey()
+            if (document.final.extension.equals("wasi_doc", ignoreCase = true) || DocumentEncryption.hasEnvelope(input)) {
+                DocumentEncryption.verifyEnvelope(input, size, key)
+            } else {
+                // Earlier Android document imports could store the original file in private storage.
+                val encrypted = File.createTempFile("document-", ".encrypted", document.staged.parentFile)
+                try {
+                    encrypted.outputStream().buffered().use { output -> DocumentEncryption.write(input, output, key) }
+                    Files.move(encrypted.toPath(), document.staged.toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING)
+                } finally {
+                    encrypted.delete()
+                }
             }
         }
     }
@@ -733,6 +765,15 @@ class BackupViewModel @Inject constructor(
         val expectedVersion = if (sealed) 5 else 3
         require(metaJson.optInt("version") == expectedVersion) { "إصدار الأرشيف غير مدعوم" }
         val declaredPlaintext = metaJson.optBoolean("portableDocumentsPlaintext", false)
+        val encryptedDocumentIds = buildSet {
+            val documents = metaJson.optJSONArray("documents") ?: JSONArray()
+            for (index in 0 until documents.length()) {
+                val document = documents.getJSONObject(index)
+                if (document.optString("fileName").endsWith(".wasi_doc", ignoreCase = true)) {
+                    add(document.optString("fileId"))
+                }
+            }
+        }
         val sessionId = RestoreFiles.ROLLBACK_SESSION_PREFIX + UUID.randomUUID()
         val stagingDir = RestoreFiles.createStaging(context.filesDir, sessionId)
         val stagedFiles = mutableListOf<StagedFile>()
@@ -753,7 +794,9 @@ class BackupViewModel @Inject constructor(
                 when {
                     fileId.startsWith("audio_will_") -> stageAudioFromPortableArchive(din, stagingFile, key)
                     fileId.startsWith("video_will_") -> stageVideoFromPortableArchive(din, stagingFile, key)
-                    else -> stageDocumentFromPortableArchive(din, stagingFile, key, declaredPlaintext)
+                    else -> stageDocumentFromPortableArchive(
+                        din, stagingFile, key, declaredPlaintext, fileId in encryptedDocumentIds,
+                    )
                 }
                 stagedByFileId[fileId] = stagingFile
                 RestoreFiles.checkpoint("attachment-staged")
@@ -816,6 +859,7 @@ class BackupViewModel @Inject constructor(
         stagingFile: File,
         key: SecretKeySpec,
         declaredPlaintext: Boolean,
+        expectDeviceEnvelope: Boolean,
     ) {
         val chunkCount = din.readInt()
         require(chunkCount in 1..MAX_CHUNK_COUNT) { "عدد أجزاء المستند غير صالح: $chunkCount" }
@@ -847,7 +891,9 @@ class BackupViewModel @Inject constructor(
                 }
                 chunks.clear()
                 stagingFile.outputStream().buffered().use { output ->
-                    DocumentEncryption.restorePortable(document, output, crypto.getOrCreateKey(), declaredPlaintext)
+                    DocumentEncryption.restorePortable(
+                        document, output, crypto.getOrCreateKey(), declaredPlaintext, expectDeviceEnvelope,
+                    )
                 }
             } finally {
                 document.fill(0)
@@ -1084,12 +1130,24 @@ class BackupViewModel @Inject constructor(
     ) {
         val fileDataB64 = doc.optString("fileData", "")
         val fileName = doc.optString("fileName", "")
-        if (fileName.isNotEmpty() && fileDataB64.isNotEmpty()) {
+        require(fileDataB64.isEmpty() || fileName.isNotEmpty()) { "اسم المستند مفقود من الأرشيف" }
+        if (fileName.isNotEmpty()) {
+            require(fileDataB64.isNotEmpty()) { "المستند مفقود من الأرشيف" }
+            validateFileId(fileName)
             val rawBytes = Base64.decode(fileDataB64, Base64.NO_WRAP)
-            val finalDir = File(context.filesDir, "documents")
-            val stagingFile = File(stagingDir, "doc_$index")
-            stagingFile.writeBytes(rawBytes)
-            staged.add(StagedFile(stagingFile, File(finalDir, fileName)))
+            try {
+                val finalDir = File(context.filesDir, "documents")
+                val stagingFile = File(stagingDir, "doc_$index")
+                stagingFile.outputStream().buffered().use { output ->
+                    DocumentEncryption.restorePortable(
+                        rawBytes, output, crypto.getOrCreateKey(), declaredPlaintext = false,
+                        expectDeviceEnvelope = fileName.endsWith(".wasi_doc", ignoreCase = true),
+                    )
+                }
+                staged.add(StagedFile(stagingFile, File(finalDir, fileName)))
+            } finally {
+                rawBytes.fill(0)
+            }
         }
     }
 
@@ -1361,11 +1419,11 @@ class BackupViewModel @Inject constructor(
     // ── Validation helpers ────────────────────────────────────────────────
 
     private fun validateFileId(id: String) {
-        require(id.length <= MAX_FILE_ID_LEN) { "معرف الملف طويل جداً" }
+        require(id.isNotEmpty() && id != "." && id.length <= MAX_FILE_ID_LEN) { "معرف الملف طويل جداً" }
         require(!id.contains('/') && !id.contains('\\') && !id.contains("..")) {
             "معرف الملف يحتوي على محارف غير مسموح بها"
         }
-        require(id.none { it < ' ' }) { "معرف الملف يحتوي على محارف تحكم" }
+        require(id.none { it.isISOControl() }) { "معرف الملف يحتوي على محارف تحكم" }
     }
 
 

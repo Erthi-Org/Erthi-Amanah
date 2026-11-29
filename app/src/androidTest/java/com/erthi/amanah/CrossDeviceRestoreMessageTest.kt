@@ -189,7 +189,8 @@ class CrossDeviceRestoreMessageTest {
             this[lastIndex] = (last().toInt() xor 1).toByte()
         }
 
-        for (bytes in listOf(foreignDocument, damagedDocument)) {
+        val truncatedDocument = validDocument.copyOf(validDocument.size - 1)
+        for (bytes in listOf(foreignDocument, damagedDocument, truncatedDocument)) {
             writeLegacyBak3(passphrase, bytes)
             viewModel.clearState()
             viewModel.importPortableBackup(uri, passphrase)
@@ -222,6 +223,128 @@ class CrossDeviceRestoreMessageTest {
             )
         } finally {
             restored.delete()
+        }
+    }
+
+    @Test
+    fun deviceArchiveAuthenticatesStagedDocumentBeforeReplacingCurrentRows() = runBlocking {
+        tempArchive = newProviderArchive("device-archive-")
+        val source = File(context.cacheDir, "fixture-device.wasi_doc")
+        val bytes = "Synthetic device document".encodeToByteArray()
+        val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", tempArchive)
+        try {
+            source.outputStream().use { crypto.encryptDocument(bytes.inputStream(), it) {} }
+            db.willDao().insertWill(WillEntity(title = "Archived", content = "Archived body"))
+            db.documentDao().insertDocument(DocumentEntity(title = "Fixture", filePath = source.absolutePath))
+            viewModel.exportBackup(uri)
+            assertTrue(terminalState() is BackupState.Success)
+            val valid = tempArchive.readBytes()
+
+            db.willDao().deleteAllWills()
+            db.willDao().insertWill(WillEntity(title = "Current", content = "Current body"))
+            tempArchive.writeBytes(valid.copyOf().apply {
+                this[lastIndex] = (this[lastIndex].toInt() xor 1).toByte()
+            })
+            viewModel.clearState()
+            viewModel.importBackup(uri)
+            assertTrue(terminalState() is BackupState.Error)
+            assertEquals("Current", db.willDao().getAllWills().first().single().title)
+            assertEquals(source.absolutePath, db.documentDao().getAllDocuments().first().single().filePath)
+            assertNull(db.restoreJournalDao().getPendingJournal())
+
+            tempArchive.writeBytes(valid)
+            viewModel.clearState()
+            viewModel.importBackup(uri)
+            val restored = terminalState()
+            assertTrue(restored.toString(), restored is BackupState.Success)
+            assertEquals("Archived", db.willDao().getAllWills().first().single().title)
+            val target = File(db.documentDao().getAllDocuments().first().single().filePath)
+            try {
+                assertArrayEquals(bytes, decodeDocument(target))
+            } finally {
+                target.delete()
+            }
+        } finally {
+            source.delete()
+        }
+    }
+
+    @Test
+    fun historicalJsonArchivesPreservePlainDocumentsAndRejectInvalidReferences() = runBlocking {
+        tempArchive = newProviderArchive("legacy-json-")
+        val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", tempArchive)
+        val bytes = "Historical plaintext document fixture".encodeToByteArray()
+        val passphrase = "synthetic historical format fixture"
+
+        for (portable in listOf(false, true)) {
+            val invalid = listOf(
+                "../outside.txt" to bytes,
+                "missing.txt" to null,
+                "broken.wasi_doc" to bytes,
+            )
+            for ((name, data) in invalid) {
+                writeLegacyJson(name, data, passphrase, portable)
+                db.willDao().deleteAllWills()
+                db.willDao().insertWill(WillEntity(title = "Current", content = "Current body"))
+                viewModel.clearState()
+                if (portable) viewModel.importPortableBackup(uri, passphrase) else viewModel.importBackup(uri)
+                assertTrue(terminalState() is BackupState.Error)
+                assertEquals("Current", db.willDao().getAllWills().first().single().title)
+                assertNull(db.restoreJournalDao().getPendingJournal())
+            }
+
+            writeLegacyJson("old-document.txt", bytes, passphrase, portable)
+            viewModel.clearState()
+            if (portable) viewModel.importPortableBackup(uri, passphrase) else viewModel.importBackup(uri)
+            val state = terminalState()
+            assertTrue(state.toString(), state is BackupState.Success)
+            val target = File(db.documentDao().getAllDocuments().first().single().filePath)
+            try {
+                assertArrayEquals(bytes, decodeDocument(target))
+            } finally {
+                target.delete()
+            }
+        }
+    }
+
+    private suspend fun terminalState() = withTimeout(30_000) {
+        viewModel.state.first { it is BackupState.Success || it is BackupState.Error }
+    }
+
+    private fun decodeDocument(file: File): ByteArray {
+        val data = file.readBytes()
+        assertEquals("WASI_DOC", data.copyOfRange(0, 8).decodeToString())
+        return crypto.decrypt(CryptoManager.EncryptedData.fromByteArray(data.copyOfRange(8, data.size)))
+    }
+
+    // Version 2 JSON fields and binary envelopes from the ed4a745 archive writers.
+    private fun writeLegacyJson(name: String, bytes: ByteArray?, passphrase: String, portable: Boolean) {
+        val root = JSONObject().apply {
+            put("version", 2)
+            for (array in listOf("wills", "debts", "assets", "entrusted", "beneficiaries", "digitalAccounts", "vaultItems")) {
+                put(array, JSONArray())
+            }
+            put("documents", JSONArray().put(JSONObject().apply {
+                put("title", "Historical synthetic document")
+                put("fileName", name)
+                bytes?.let { put("fileData", android.util.Base64.encodeToString(it, android.util.Base64.NO_WRAP)) }
+            }))
+        }.toString().encodeToByteArray()
+        DataOutputStream(tempArchive.outputStream().buffered()).use { output ->
+            if (portable) {
+                val salt = ByteArray(32).also { SecureRandom().nextBytes(it) }
+                val (iv, ciphertext) = BackupCrypto.encrypt(BackupCrypto.pbkdf2Key(passphrase, salt), root)
+                output.write("WASI_BAK2".encodeToByteArray())
+                output.write(salt)
+                output.write(iv)
+                output.write(ciphertext)
+            } else {
+                val encrypted = crypto.encrypt(root)
+                output.write("WASI_BAK".encodeToByteArray())
+                output.writeInt(encrypted.iv.size)
+                output.write(encrypted.iv)
+                output.write(encrypted.ciphertext)
+            }
         }
     }
 

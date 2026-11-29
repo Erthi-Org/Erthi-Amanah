@@ -1,5 +1,7 @@
 package com.erthi.amanah.data.security
 
+import java.io.BufferedInputStream
+import java.io.DataInputStream
 import java.io.IOException
 import java.io.InputStream
 import java.io.OutputStream
@@ -19,10 +21,51 @@ internal object DocumentEncryption {
     const val ENVELOPE_OVERHEAD = 8 + IV_BYTES + TAG_BYTES
     private val magic = "WASI_DOC".toByteArray(Charsets.US_ASCII)
 
-    fun restorePortable(data: ByteArray, output: OutputStream, key: SecretKey, declaredPlaintext: Boolean) {
+    fun hasEnvelope(input: BufferedInputStream): Boolean {
+        input.mark(magic.size)
+        return try {
+            magic.all { input.read() == (it.toInt() and 0xff) }
+        } finally {
+            input.reset()
+        }
+    }
+
+    /** Authenticate a device-bound envelope while discarding the decrypted bytes. */
+    fun verifyEnvelope(input: InputStream, size: Long, key: SecretKey) {
+        require(size in ENVELOPE_OVERHEAD.toLong()..(MAX_BYTES + ENVELOPE_OVERHEAD)) {
+            "حجم المستند المشفر غير صالح"
+        }
+        val data = DataInputStream(input)
+        require(ByteArray(magic.size).also(data::readFully).contentEquals(magic)) {
+            "غلاف المستند المشفر تالف"
+        }
+        val iv = ByteArray(IV_BYTES).also(data::readFully)
+        val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+        cipher.init(Cipher.DECRYPT_MODE, key, GCMParameterSpec(TAG_BYTES * 8, iv))
+        val buffer = ByteArray(64 * 1024)
+        try {
+            var remaining = size - magic.size - IV_BYTES
+            while (remaining > 0) {
+                val count = minOf(remaining, buffer.size.toLong()).toInt()
+                data.readFully(buffer, 0, count)
+                cipher.update(buffer, 0, count)?.fill(0)
+                remaining -= count
+            }
+            require(data.read() == -1) { "تغير حجم المستند المشفر" }
+            cipher.doFinal().fill(0)
+        } finally {
+            buffer.fill(0)
+        }
+    }
+
+    fun restorePortable(
+        data: ByteArray, output: OutputStream, key: SecretKey, declaredPlaintext: Boolean,
+        expectDeviceEnvelope: Boolean = false,
+    ) {
         // The earliest BAK3 writer wrapped the existing device-encrypted document.
         val legacyEnvelope = !declaredPlaintext && data.size >= magic.size &&
             magic.indices.all { data[it] == magic[it] }
+        require(declaredPlaintext || !expectDeviceEnvelope || legacyEnvelope) { "غلاف المستند القديم تالف" }
         if (!legacyEnvelope) {
             if (data.size > MAX_BYTES) throw DocumentTooLargeException()
             write(data.inputStream(), output, key)

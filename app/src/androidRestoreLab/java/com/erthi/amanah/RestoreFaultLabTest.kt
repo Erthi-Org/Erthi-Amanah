@@ -5,6 +5,9 @@ import android.content.pm.PackageManager
 import android.os.Bundle
 import android.os.Process
 import android.provider.DocumentsContract
+import android.system.ErrnoException
+import android.system.Os
+import android.system.OsConstants
 import androidx.core.content.FileProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
@@ -23,6 +26,7 @@ import com.erthi.amanah.data.security.VaultCrypto
 import com.erthi.amanah.ui.viewmodel.BackupState
 import com.erthi.amanah.ui.viewmodel.BackupViewModel
 import java.io.File
+import java.io.FileOutputStream
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.Dispatchers
@@ -162,6 +166,7 @@ class RestoreFaultLabTest {
                         putString("provider", "PROVIDER_OK $phase")
                     })
                 }
+                "internal-storage" -> exerciseInternalStorage()
                 else -> error("Unknown restore lab phase")
             }
         } finally {
@@ -185,7 +190,66 @@ class RestoreFaultLabTest {
         }
     }
 
-    private suspend fun seed(label: String) {
+    private suspend fun exerciseInternalStorage() {
+        val largeArchive = File(exports, "capacity-lab.wasi5bak")
+        val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", largeArchive)
+        val filler = File(context.filesDir, "fault-lab-space.bin")
+        val probe = File(context.filesDir, "fault-lab-space.probe")
+        val documentSize = 5 * 1024 * 1024
+        val maxAllocation = 1024L * 1024 * 1024
+        val reserve = 2L * 1024 * 1024
+        fun availableBytes(): Long {
+            val stats = Os.statvfs(context.filesDir.absolutePath)
+            return stats.f_bavail * stats.f_frsize
+        }
+        var beforeRestore = 0L
+        try {
+            seed("capacity", documentSize)
+            viewModel.exportPortableBackup(uri, PASSPHRASE)
+            val exported = result()
+            assertTrue(exported.toString(), exported is BackupState.Success)
+            seed("original")
+            viewModel.clearState()
+
+            val beforeFill = availableBytes()
+            check(beforeFill in (reserve + documentSize)..maxAllocation) {
+                "Expected a bounded emulator filesystem, got $beforeFill free bytes"
+            }
+            FileOutputStream(filler).use { output ->
+                Os.posix_fallocate(output.fd, 0, beforeFill - reserve)
+                output.fd.sync()
+            }
+            beforeRestore = availableBytes()
+            assertTrue("The staging filesystem must have less space than a document", beforeRestore < documentSize)
+            FileOutputStream(probe).use { output ->
+                val failure = assertThrows(ErrnoException::class.java) {
+                    Os.posix_fallocate(output.fd, 0, documentSize.toLong())
+                }
+                assertEquals(OsConstants.ENOSPC, failure.errno)
+            }
+
+            viewModel.importPortableBackup(uri, PASSPHRASE)
+            val rejected = result(timeoutMillis = 60_000)
+            assertTrue(rejected.toString(), rejected is BackupState.Error)
+        } finally {
+            filler.delete()
+            probe.delete()
+        }
+        assertDataset("original")
+        assertNull(db.restoreJournalDao().getPendingJournal())
+        awaitRecovery()
+        viewModel.clearState()
+        viewModel.importPortableBackup(uri, PASSPHRASE)
+        val retried = result(timeoutMillis = 60_000)
+        assertTrue(retried.toString(), retried is BackupState.Success)
+        assertDataset("capacity", documentSize)
+        assertTrue(largeArchive.delete())
+        InstrumentationRegistry.getInstrumentation().sendStatus(0, Bundle().apply {
+            putString("storage", "STORAGE_OK ENOSPC available=$beforeRestore bytes retry=success")
+        })
+    }
+
+    private suspend fun seed(label: String, documentSize: Int = 0) {
         db.willDao().deleteAllWills()
         db.documentDao().deleteAll()
         db.beneficiaryDao().deleteAll()
@@ -198,12 +262,12 @@ class RestoreFaultLabTest {
         db.vaultItemDao().insert(VaultItemEntity(serviceName = vault.encrypt(label), password = vault.encrypt("$label fixture password")))
         repeat(2) { index ->
             val file = File(docs, "$label-$index.wasi_doc")
-            file.outputStream().use { crypto.encryptDocument(documentBytes(label, index).inputStream(), it) {} }
+            file.outputStream().use { crypto.encryptDocument(documentBytes(label, index, documentSize).inputStream(), it) {} }
             db.documentDao().insertDocument(DocumentEntity(title = "$index", filePath = file.absolutePath))
         }
     }
 
-    private suspend fun assertDataset(label: String) {
+    private suspend fun assertDataset(label: String, documentSize: Int = 0) {
         val will = db.willDao().getAllWills().first().single()
         assertEquals(label, will.title)
         assertEquals("$label will body", fields.dec(will.content))
@@ -221,11 +285,14 @@ class RestoreFaultLabTest {
             assertEquals("WASI_DOC", bytes.copyOfRange(0, 8).decodeToString())
             val plaintext = crypto.decrypt(CryptoManager.EncryptedData.fromByteArray(bytes.copyOfRange(8, bytes.size)))
             // Compare every byte of each attachment, including the distinct fixture marker.
-            assertArrayEquals(documentBytes(label, index), plaintext)
+            assertArrayEquals(documentBytes(label, index, documentSize), plaintext)
         }
     }
 
-    private fun documentBytes(label: String, index: Int) = "Synthetic $label attachment $index".encodeToByteArray()
+    private fun documentBytes(label: String, index: Int, size: Int): ByteArray {
+        val marker = "Synthetic $label attachment $index".encodeToByteArray()
+        return if (size == 0) marker else marker.copyOf(size)
+    }
 
     private companion object {
         const val PIN = "826471"

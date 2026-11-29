@@ -21,3 +21,7 @@ Process stops demonstrate app recovery on the recorded emulator. W06 also requir
 The instrumentation APK installs a separate DocumentsProvider under its own Android UID. Its shell-controlled test receiver grants and revokes a real document URI. The app checks that Android denies a reopened descriptor after revocation, that live rows remain intact, and that restoring the same still-present file succeeds after a fresh grant.
 
 A separate writable document uses a proxy file descriptor to persist the first 64 bytes and return an I/O error. The app must report failure, remove its private export temporary file and preserve the complete source archive and live data. This provider fault exercises the Android I/O boundary. Actual filesystem exhaustion, disconnection and operation cancellation require their own scenarios.
+
+## Internal capacity
+
+The lab uses a bounded Android userdata image and allocates at most 1 GiB inside the disposable app's private storage. An Android filesystem call must return `ENOSPC` before the restore is attempted. A real portable archive contains two five-MiB source documents. The app must reject the import when there is insufficient staging space, preserve both original attachments and all original rows, and successfully retry the same archive after releasing the allocation. The lab removes the allocation even when a check fails. Separate destination-capacity and device/provider cancellation acceptance remains open.
