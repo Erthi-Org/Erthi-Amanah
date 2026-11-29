@@ -24,8 +24,8 @@
 
     <!-- Splash / Onboarding -->
     <string name="slogan">Ang iyong testamento. Ang iyong mga ipinagkatiwala. Ang iyong mga usapin — sa isang ligtas na lugar.</string>
-    <string name="feature_privacy">Ganap na privacy\nAng iyong data ay nananatili lamang sa iyong telepono</string>
-    <string name="feature_backup">Naka-encrypt na backup\nSa iyong personal na cloud account (opsyonal)</string>
+    <string name="feature_privacy">Lokal na storage\nIkaw ang pipili kung ano ang ie-export</string>
+    <string name="feature_backup">Naka-encrypt na backup\nSa patutunguhang pipiliin mo</string>
     <string name="feature_offline">Gumagana nang offline\nI-access ang iyong data kahit kailan</string>
     <string name="btn_start">Magsimula</string>
 

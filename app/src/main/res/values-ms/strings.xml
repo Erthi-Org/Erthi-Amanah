@@ -24,8 +24,8 @@
 
     <!-- Splash / Onboarding -->
     <string name="slogan">Wasiat anda. Amanah anda. Urusan anda — di tempat yang selamat.</string>
-    <string name="feature_privacy">Privasi penuh\nData anda kekal di telefon anda sahaja</string>
-    <string name="feature_backup">Sandaran disulitkan\nKe akaun awan peribadi anda (pilihan)</string>
+    <string name="feature_privacy">Storan setempat\nAnda memilih data yang dieksport</string>
+    <string name="feature_backup">Sandaran disulitkan\nKe destinasi pilihan anda</string>
     <string name="feature_offline">Berfungsi luar talian\nAkses data anda pada bila-bila masa</string>
     <string name="btn_start">Mulakan</string>
 

@@ -24,8 +24,8 @@
 
     <!-- Splash / Onboarding -->
     <string name="slogan">Votre testament. Vos dépôts. Vos affaires — en lieu sûr.</string>
-    <string name="feature_privacy">Confidentialité totale\nVos données restent sur votre téléphone uniquement</string>
-    <string name="feature_backup">Sauvegarde chiffrée\nVers votre propre compte cloud (optionnel)</string>
+    <string name="feature_privacy">Stockage local\nVous choisissez les données à exporter</string>
+    <string name="feature_backup">Sauvegarde chiffrée\nVers la destination de votre choix</string>
     <string name="feature_offline">Fonctionne hors ligne\nAccédez à vos données à tout moment</string>
     <string name="btn_start">Commencer</string>
 

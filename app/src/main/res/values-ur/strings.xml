@@ -24,8 +24,8 @@
 
     <!-- Splash / Onboarding -->
     <string name="slogan">آپ کی وصیت۔ آپ کی امانتیں۔ آپ کے معاملات — ایک محفوظ جگہ۔</string>
-    <string name="feature_privacy">مکمل رازداری\nآپ کا ڈیٹا صرف آپ کے فون پر رہتا ہے</string>
-    <string name="feature_backup">خفیہ بیک اپ\nآپ کے اپنے کلاؤڈ اکاؤنٹ پر (اختیاری)</string>
+    <string name="feature_privacy">مقامی ذخیرہ\nآپ منتخب کرتے ہیں کہ کیا برآمد کرنا ہے</string>
+    <string name="feature_backup">خفیہ بیک اپ\nاپنی منتخب کردہ جگہ پر</string>
     <string name="feature_offline">آف لائن کام کرتا ہے\nکسی بھی وقت اپنے ڈیٹا تک رسائی حاصل کریں</string>
     <string name="btn_start">شروع کریں</string>
 

@@ -24,8 +24,8 @@
 
     <!-- Splash / Onboarding -->
     <string name="slogan">Il tuo testamento. I tuoi depositi. I tuoi affari — in un luogo sicuro.</string>
-    <string name="feature_privacy">Privacy completa\nI tuoi dati rimangono solo sul tuo telefono</string>
-    <string name="feature_backup">Backup cifrato\nSul tuo account cloud personale (opzionale)</string>
+    <string name="feature_privacy">Archiviazione locale\nScegli tu cosa esportare</string>
+    <string name="feature_backup">Backup cifrato\nIn una destinazione a tua scelta</string>
     <string name="feature_offline">Funziona offline\nAccedi ai tuoi dati in qualsiasi momento</string>
     <string name="btn_start">Inizia</string>
 

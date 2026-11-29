@@ -22,8 +22,8 @@
 
     <!-- Splash / Onboarding -->
     <string name="slogan">وصيتك . أماناتك . شؤونك في مكان آمن</string>
-    <string name="feature_privacy">خصوصية كاملة\nبياناتك على هاتفك فقط</string>
-    <string name="feature_backup">نسخ احتياطي مشفّر\nعلى حسابك السحابي (اختياري)</string>
+    <string name="feature_privacy">تخزين محلي\nأنت تختار ما تصدّره</string>
+    <string name="feature_backup">نسخ احتياطي مشفّر\nإلى وجهة تختارها</string>
     <string name="feature_offline">يعمل دون إنترنت\nللوصول إلى بياناتك في أي وقت</string>
     <string name="btn_start">ابدأ الآن</string>
 

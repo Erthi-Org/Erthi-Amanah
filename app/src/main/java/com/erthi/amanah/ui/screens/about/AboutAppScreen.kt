@@ -38,11 +38,11 @@ fun AboutAppScreen(onBack: () -> Unit) {
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             item { AboutSection("هدف التطبيق", Icons.Default.Info, "وصيتي تطبيق خيري مجاني يساعد الأفراد على توثيق وصاياهم والتزاماتهم المالية وجهات اتصالهم لطوارئ، لحماية أسرهم.") }
-            item { AboutSection("التخزين المحلي", Icons.Default.PhoneAndroid, "جميع بياناتك تُخزّن محلياً على هاتفك فقط. لا يرسل التطبيق أي بيانات خاصة إلى أي خادم.") }
+            item { AboutSection("التخزين المحلي", Icons.Default.PhoneAndroid, "يحتفظ التطبيق ببياناتك داخل مساحة التخزين المحلية. إذا اخترت تصدير نسخة، تنتقل إلى الوجهة التي تحددها.") }
             item { AboutSection("التشفير", Icons.Default.Security, "يستخدم التطبيق تشفير AES-256 مع Android Keystore لحماية بياناتك من الوصول غير المصرح به.") }
-            item { AboutSection("النسخ الاحتياطي المشفّر", Icons.Default.CloudUpload, "يمكنك حفظ نسخة احتياطية مشفرة اختيارياً في حسابك السحابي الشخصي (Google Drive، OneDrive، Dropbox).") }
+            item { AboutSection("النسخ الاحتياطي المشفّر", Icons.Default.CloudUpload, "يمكنك حفظ نسخة احتياطية مشفّرة إلى وجهة تختارها عبر منتقي ملفات Android.") }
             item { AboutSection("مركز الطوارئ", Icons.Default.Warning, "توفر ميزة الطوارئ وصولاً سريعاً لأرقام الإسعاف والشرطة والمطافئ وجهات الاتصال الشخصية.") }
-            item { AboutSection("المستفيدون", Icons.Default.People, "يمكنك تحديد الأشخاص الموثوقين الذين يحق لهم الاطلاع على معلوماتك في الحالات المحددة.") }
+            item { AboutSection("المستفيدون", Icons.Default.People, "يمكنك إدارة جهات اتصال المستفيدين وتفضيلاتهم محليًا. إتاحة البيانات بعد الوفاة غير مفعّلة.") }
             item { AboutSection("المصدر المفتوح", Icons.Default.Code, "التطبيق مفتوح المصدر ومتاح على GitHub:\nhttps://github.com/Erthi-Org/Erthi-Amanah") }
             item { AboutSection("القيود القانونية", Icons.Default.Gavel, "الوصية المكتوبة في التطبيق هي توثيق شخصي. إلزاميتها القانونية تعتمد على تشريعات بلدك وشروط الإشهاد الرسمي. استشر محامياً للتأكد من صحتها.") }
         }

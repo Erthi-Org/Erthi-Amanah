@@ -165,9 +165,11 @@ class ApplicationFlowTest {
     }
 
     private fun capture(name: String) {
+        compose.mainClock.advanceTimeBy(1_000)
         compose.waitForIdle()
         compose.activityRule.scenario.onActivity {
             it.window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
+            it.window.decorView.postInvalidateOnAnimation()
         }
         try {
             SystemClock.sleep(550)

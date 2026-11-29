@@ -24,8 +24,8 @@
 
     <!-- Splash / Onboarding -->
     <string name="slogan">وصیت‌نامه شما. امانت‌های شما. امور شما — در یک جای امن.</string>
-    <string name="feature_privacy">حریم خصوصی کامل\nداده‌های شما فقط روی گوشی شما می‌ماند</string>
-    <string name="feature_backup">پشتیبان‌گیری رمزگذاری‌شده\nدر حساب ابری شخصی شما (اختیاری)</string>
+    <string name="feature_privacy">ذخیره‌سازی محلی\nشما انتخاب می‌کنید چه چیزی صادر شود</string>
+    <string name="feature_backup">پشتیبان‌گیری رمزگذاری‌شده\nدر مقصدی به انتخاب شما</string>
     <string name="feature_offline">بدون اینترنت کار می‌کند\nهر زمان به داده‌هایتان دسترسی داشته باشید</string>
     <string name="btn_start">شروع کنید</string>
 

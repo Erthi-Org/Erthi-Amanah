@@ -24,8 +24,8 @@
 
     <!-- Splash / Onboarding -->
     <string name="slogan">Ihr Testament. Ihr Treuhandvermögen. Ihre Angelegenheiten — an einem sicheren Ort.</string>
-    <string name="feature_privacy">Vollständige Privatsphäre\nIhre Daten bleiben nur auf Ihrem Telefon</string>
-    <string name="feature_backup">Verschlüsselte Sicherung\nIn Ihr eigenes Cloud-Konto (optional)</string>
+    <string name="feature_privacy">Lokaler Speicher\nDu wählst aus, was du exportierst</string>
+    <string name="feature_backup">Verschlüsselte Sicherung\nAn einem Ort deiner Wahl</string>
     <string name="feature_offline">Funktioniert offline\nGreifen Sie jederzeit auf Ihre Daten zu</string>
     <string name="btn_start">Loslegen</string>
 

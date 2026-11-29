@@ -24,8 +24,8 @@
 
     <!-- Splash / Onboarding -->
     <string name="slogan">Su testamento. Sus fideicomisos. Sus asuntos — en un lugar seguro.</string>
-    <string name="feature_privacy">Privacidad total\nSus datos permanecen solo en su teléfono</string>
-    <string name="feature_backup">Copia de seguridad cifrada\nEn su propia cuenta en la nube (opcional)</string>
+    <string name="feature_privacy">Almacenamiento local\nTú eliges qué exportar</string>
+    <string name="feature_backup">Copia de seguridad cifrada\nEn el destino que elijas</string>
     <string name="feature_offline">Funciona sin conexión\nAcceda a sus datos en cualquier momento</string>
     <string name="btn_start">Comenzar</string>
 

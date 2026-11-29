@@ -24,8 +24,8 @@
 
     <!-- Splash / Onboarding -->
     <string name="slogan">Your will. Your trusts. Your affairs — in a safe place.</string>
-    <string name="feature_privacy">Full privacy\nYour data stays on your phone only</string>
-    <string name="feature_backup">Encrypted backup\nTo your own cloud account (optional)</string>
+    <string name="feature_privacy">Local storage\nYou choose what to export</string>
+    <string name="feature_backup">Encrypted backup\nTo a destination you choose</string>
     <string name="feature_offline">Works offline\nAccess your data at any time</string>
     <string name="btn_start">Get Started</string>
 

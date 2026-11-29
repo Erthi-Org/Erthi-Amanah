@@ -24,8 +24,8 @@
 
     <!-- Splash / Onboarding -->
     <string name="slogan">आपकी वसीयत। आपकी अमानत। आपके मामले — एक सुरक्षित स्थान पर।</string>
-    <string name="feature_privacy">पूर्ण गोपनीयता\nआपका डेटा केवल आपके फ़ोन पर रहता है</string>
-    <string name="feature_backup">एन्क्रिप्टेड बैकअप\nआपके अपने क्लाउड अकाउंट पर (वैकल्पिक)</string>
+    <string name="feature_privacy">स्थानीय स्टोरेज\nक्या एक्सपोर्ट करना है, आप चुनते हैं</string>
+    <string name="feature_backup">एन्क्रिप्टेड बैकअप\nआपकी चुनी हुई जगह पर</string>
     <string name="feature_offline">ऑफलाइन काम करता है\nकभी भी अपने डेटा तक पहुंचें</string>
     <string name="btn_start">शुरू करें</string>
 

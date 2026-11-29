@@ -60,21 +60,21 @@ fun OnboardingScreen(onGetStarted: () -> Unit) {
             Spacer(modifier = Modifier.height(24.dp))
 
             Text(
-                text = "وصيتي",
+                text = stringResource(R.string.app_name),
                 fontSize = 32.sp,
                 fontWeight = FontWeight.Bold,
                 color = TextPrimary,
                 textAlign = TextAlign.Center,
             )
             Text(
-                text = "Wasiyyati — أحد مشروعات إرثي الخيرية",
+                text = stringResource(R.string.app_tagline),
                 fontSize = 14.sp,
                 color = GoldAccent,
                 textAlign = TextAlign.Center,
             )
             Spacer(modifier = Modifier.height(12.dp))
             Text(
-                text = "وصيتك . أماناتك . شؤونك في مكان آمن",
+                text = stringResource(R.string.slogan),
                 style = MaterialTheme.typography.bodyLarge,
                 color = TextSecondary,
                 textAlign = TextAlign.Center,
@@ -85,19 +85,19 @@ fun OnboardingScreen(onGetStarted: () -> Unit) {
             OnboardingFeatureItem(
                 icon = Icons.Default.Shield,
                 tint = SilverBlue,
-                text = "خصوصية كاملة\nبياناتك على هاتفك فقط",
+                text = stringResource(R.string.feature_privacy),
             )
             Spacer(modifier = Modifier.height(16.dp))
             OnboardingFeatureItem(
                 icon = Icons.Default.Lock,
                 tint = GoldAccent,
-                text = "نسخ احتياطي مشفّر\nعلى حسابك السحابي (اختياري)",
+                text = stringResource(R.string.feature_backup),
             )
             Spacer(modifier = Modifier.height(16.dp))
             OnboardingFeatureItem(
                 icon = Icons.Default.WifiOff,
                 tint = SuccessGreenLight,
-                text = "يعمل دون إنترنت\nللوصول إلى بياناتك في أي وقت",
+                text = stringResource(R.string.feature_offline),
             )
 
             Spacer(modifier = Modifier.weight(1f))
