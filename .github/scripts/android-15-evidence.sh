@@ -6,6 +6,8 @@ mkdir -p build/visual-evidence/before build/visual-evidence/after
 
 baseline="${RUNNER_TEMP}/erthi-baseline/app-debug.apk"
 if [[ -s "$baseline" ]] && adb install "$baseline"; then
+    bash .github/scripts/android-startup-evidence.sh "$baseline"         fc7963c2070b521be34734a649c04c0de71ea46c build/visual-evidence/performance/baseline ||
+        echo "::warning::Baseline startup and memory evidence is incomplete."
     adb shell am start -W -n com.erthi.amanah.debug/com.erthi.amanah.MainActivity
     baseline_ready=false
     for _ in 1 2 3 4 5; do
@@ -45,6 +47,12 @@ PY
     # Only the disposable emulator's synthetic baseline install is removed.
     adb uninstall com.erthi.amanah.debug
 fi
+
+./gradlew :app:assembleDebug --no-daemon
+candidate=app/build/outputs/apk/debug/app-debug.apk
+adb install -r "$candidate"
+bash .github/scripts/android-startup-evidence.sh "$candidate" "$(git rev-parse HEAD)"     build/visual-evidence/performance/candidate ||
+    echo "::warning::Candidate startup and memory evidence is incomplete."
 
 status=0
 ./gradlew connectedDebugAndroidTest --no-daemon || status=$?
