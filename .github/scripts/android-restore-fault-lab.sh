@@ -83,6 +83,12 @@ verify_provider provider-revoked
 provider_grant grant
 verify_provider provider-retry
 
+instrument prepare user-cancel > "$reports/user-cancel.prepare.txt"
+grep -Fx 'OK (1 test)' "$reports/user-cancel.prepare.txt"
+instrument user-cancel user-cancel > "$reports/user-cancel.txt"
+grep -Fx 'OK (1 test)' "$reports/user-cancel.txt"
+grep -F 'CANCELLATION_OK between-moves' "$reports/user-cancel.txt" | tee -a "$reports/summary.txt"
+
 # Exercise capacity on the disposable emulator's bounded userdata image last.
 instrument internal-storage capacity > "$reports/internal-storage.txt"
 grep -Fx 'OK (1 test)' "$reports/internal-storage.txt"

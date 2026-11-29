@@ -80,8 +80,8 @@ class RestoreRecoveryWorker @AssistedInject constructor(
                     } else {
                         entries.forEach(RestoreFiles::publish)
                     }
-                    RestoreFiles.deleteStaging(staging)
                     restoreJournalDao.deleteJournal(journal.sessionId)
+                    RestoreFiles.deleteStaging(staging)
                 }
                 RestoreFiles.removeAbandonedStaging(filesDir)
                 context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit()

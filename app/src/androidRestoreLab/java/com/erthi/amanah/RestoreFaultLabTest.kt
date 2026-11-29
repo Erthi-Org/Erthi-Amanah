@@ -166,6 +166,38 @@ class RestoreFaultLabTest {
                         putString("provider", "PROVIDER_OK $phase")
                     })
                 }
+                "user-cancel" -> {
+                    assertDataset("original")
+                    val reached = CountDownLatch(1)
+                    val resume = CountDownLatch(1)
+                    RestoreFiles.labObserver = { checkpoint ->
+                        if (checkpoint == "between-moves") {
+                            reached.countDown()
+                            check(resume.await(20, TimeUnit.SECONDS))
+                        }
+                    }
+                    try {
+                        viewModel.importPortableBackup(archiveUri(), PASSPHRASE)
+                        check(reached.await(20, TimeUnit.SECONDS))
+                        assertTrue(viewModel.canCancelRestore.value)
+                        viewModel.cancelRestore()
+                    } finally {
+                        resume.countDown()
+                    }
+                    withTimeout(20_000) { viewModel.state.first { it is BackupState.Idle } }
+                    RestoreFiles.labObserver = null
+                    assertDataset("original")
+                    assertNull(db.restoreJournalDao().getPendingJournal())
+                    awaitRecovery()
+                    assertFalse(docs.listFiles().orEmpty().any { it.name.startsWith("rollback-") })
+                    viewModel.importPortableBackup(archiveUri(), PASSPHRASE)
+                    val retried = result()
+                    assertTrue(retried.toString(), retried is BackupState.Success)
+                    assertDataset("restored")
+                    InstrumentationRegistry.getInstrumentation().sendStatus(0, Bundle().apply {
+                        putString("cancellation", "CANCELLATION_OK between-moves retry=success")
+                    })
+                }
                 "internal-storage" -> exerciseInternalStorage()
                 else -> error("Unknown restore lab phase")
             }

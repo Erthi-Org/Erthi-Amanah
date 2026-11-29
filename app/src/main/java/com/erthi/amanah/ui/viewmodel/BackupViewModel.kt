@@ -16,6 +16,8 @@ import com.erthi.amanah.data.backup.DriveBackupFile
 import com.erthi.amanah.data.backup.DriveBackupManager
 import com.erthi.amanah.data.backup.GoogleDriveArchiveProvider
 import com.erthi.amanah.data.backup.PortableBackupSeal
+import com.erthi.amanah.data.backup.RestoreCancellation
+import com.erthi.amanah.data.backup.RestoreCancelled
 import com.erthi.amanah.data.backup.RestoreFiles
 import com.erthi.amanah.data.db.ErthiDatabase
 import com.erthi.amanah.data.db.dao.*
@@ -99,6 +101,15 @@ class BackupViewModel @Inject constructor(
 
     private val _state = MutableStateFlow<BackupState>(BackupState.Idle)
     val state: StateFlow<BackupState> = _state.asStateFlow()
+    private val _canCancelRestore = MutableStateFlow(false)
+    val canCancelRestore = _canCancelRestore.asStateFlow()
+
+    @Volatile private var localRestore: RestoreCancellation? = null
+
+    fun cancelRestore() {
+        localRestore?.request()
+        _canCancelRestore.value = false
+    }
 
     private val _driveState = MutableStateFlow<DriveState>(DriveState.Idle)
     val driveState: StateFlow<DriveState> = _driveState.asStateFlow()
@@ -266,14 +277,19 @@ class BackupViewModel @Inject constructor(
 
     fun importBackup(uri: Uri) {
         viewModelScope.launch {
+            if (localRestore != null) return@launch
+            val cancellation = RestoreCancellation()
+            localRestore = cancellation
+            _canCancelRestore.value = true
             _state.value = BackupState.InProgress
             try {
-                documentArchives.read(uri) { din ->
+                documentArchives.read(uri) { source ->
+                    val din = cancellation.reading(source)
                     val magic9 = ByteArray(9).also { din.readFully(it) }
                     val magic9Str = String(magic9, Charsets.UTF_8)
                     val magic8Str = String(magic9, 0, 8, Charsets.UTF_8)
                     when {
-                        magic9Str == WASI_BAK4_MAGIC -> restoreFromDeviceArchive(din)
+                        magic9Str == WASI_BAK4_MAGIC -> restoreFromDeviceArchive(din, cancellation)
                         magic9Str == WASI_BAK3_MAGIC || magic9Str == PortableBackupSeal.MAGIC ->
                             throw IllegalArgumentException("هذه نسخة محمولة. استخدم «استعادة نسخة محمولة».")
                         magic8Str == "WASI_BAK" -> {
@@ -285,12 +301,14 @@ class BackupViewModel @Inject constructor(
                             val iv = ByteArray(12).also { din.readFully(it) }
                             val ct = din.readBoundedBytes(MAX_LEGACY_ARCHIVE_BYTES)
                             val plain = crypto.decrypt(CryptoManager.EncryptedData(iv, ct))
-                            restoreAllStaged(String(plain, Charsets.UTF_8), reEncrypt = false)
+                            restoreAllStaged(String(plain, Charsets.UTF_8), reEncrypt = false, cancellation = cancellation)
                         }
                         else -> throw IllegalArgumentException("الملف غير صالح أو تالف")
                     }
                 }
                 _state.value = BackupState.Success("✅ تمت الاستعادة بنجاح")
+            } catch (_: RestoreCancelled) {
+                _state.value = BackupState.Idle
             } catch (e: CancellationException) {
                 throw e
             } catch (e: IllegalArgumentException) {
@@ -303,16 +321,25 @@ class BackupViewModel @Inject constructor(
                 _state.value = BackupState.Error(ERROR_IMPORT_DOCUMENT)
             } catch (_: Exception) {
                 _state.value = BackupState.Error(ERROR_RESTORE)
+            } finally {
+                _canCancelRestore.value = false
+                localRestore = null
             }
         }
     }
 
     fun importPortableBackup(uri: Uri, passphrase: String) {
         viewModelScope.launch {
+            if (localRestore != null) return@launch
+            val cancellation = RestoreCancellation()
+            localRestore = cancellation
+            _canCancelRestore.value = true
             _state.value = BackupState.InProgress
             try {
-                documentArchives.read(uri) { restorePortableArchive(it, passphrase) }
+                documentArchives.read(uri) { restorePortableArchive(cancellation.reading(it), passphrase, cancellation) }
                 _state.value = BackupState.Success("✅ تمت الاستعادة المحمولة بنجاح")
+            } catch (_: RestoreCancelled) {
+                _state.value = BackupState.Idle
             } catch (e: CancellationException) {
                 throw e
             } catch (e: IllegalArgumentException) {
@@ -325,6 +352,9 @@ class BackupViewModel @Inject constructor(
                 _state.value = BackupState.Error(requireNotNull(e.message))
             } catch (_: Exception) {
                 _state.value = BackupState.Error(ERROR_RESTORE)
+            } finally {
+                _canCancelRestore.value = false
+                localRestore = null
             }
         }
     }
@@ -347,11 +377,13 @@ class BackupViewModel @Inject constructor(
         }
     }
 
-    private suspend fun restorePortableArchive(input: DataInputStream, passphrase: String) {
+    private suspend fun restorePortableArchive(
+        input: DataInputStream, passphrase: String, cancellation: RestoreCancellation? = null,
+    ) {
         val magic = ByteArray(9).also(input::readFully).toString(Charsets.US_ASCII)
         when (magic) {
-            WASI_BAK3_MAGIC -> restoreFromPortableArchive(input, passphrase, sealed = false)
-            PortableBackupSeal.MAGIC -> restoreFromPortableArchive(input, passphrase, sealed = true)
+            WASI_BAK3_MAGIC -> restoreFromPortableArchive(input, passphrase, sealed = false, cancellation = cancellation)
+            PortableBackupSeal.MAGIC -> restoreFromPortableArchive(input, passphrase, sealed = true, cancellation = cancellation)
             WASI_BAK2_MAGIC -> {
                 val salt = ByteArray(32).also(input::readFully)
                 val iv = ByteArray(12).also(input::readFully)
@@ -363,7 +395,7 @@ class BackupViewModel @Inject constructor(
                     throw IllegalArgumentException("كلمة المرور خاطئة أو الملف تالف")
                 }
                 try {
-                    restoreAllStaged(plaintext.toString(Charsets.UTF_8), reEncrypt = true)
+                    restoreAllStaged(plaintext.toString(Charsets.UTF_8), reEncrypt = true, cancellation = cancellation)
                 } finally {
                     plaintext.fill(0)
                 }
@@ -662,7 +694,7 @@ class BackupViewModel @Inject constructor(
 
     // ── BAK4 restore (streaming) ───────────────────────────────────────────
 
-    private suspend fun restoreFromDeviceArchive(din: DataInputStream) {
+    private suspend fun restoreFromDeviceArchive(din: DataInputStream, cancellation: RestoreCancellation) {
         val metaIv = ByteArray(12); din.readFully(metaIv)
         val metaCtLen = din.readInt()
         require(metaCtLen in 16..(MAX_METADATA_BYTES + 16)) { "حجم بيانات التعريف غير صالح" }
@@ -699,7 +731,7 @@ class BackupViewModel @Inject constructor(
             val documents = File(context.filesDir, "documents")
             stagedFiles.filter { it.final.parentFile == documents }.forEach(::validateStagedDeviceDocument)
             journalOwned = true
-            restoreAllStagedWithJournal(metaJson, sessionId, stagingDir, stagedFiles, reEncrypt = false)
+            restoreAllStagedWithJournal(metaJson, sessionId, stagingDir, stagedFiles, reEncrypt = false, cancellation = cancellation)
         } catch (e: Exception) {
             if (!journalOwned) stagingDir.deleteRecursively()
             throw e
@@ -749,7 +781,9 @@ class BackupViewModel @Inject constructor(
 
     // ── BAK3/BAK5 restore (streaming) ──────────────────────────────────────────
 
-    private suspend fun restoreFromPortableArchive(input: DataInputStream, passphrase: String, sealed: Boolean) {
+    private suspend fun restoreFromPortableArchive(
+        input: DataInputStream, passphrase: String, sealed: Boolean, cancellation: RestoreCancellation?,
+    ) {
         val seal = if (sealed) PortableBackupSeal.Reader(input) else null
         val din = seal?.body ?: input
         val salt = ByteArray(32); din.readFully(salt)
@@ -806,7 +840,7 @@ class BackupViewModel @Inject constructor(
             buildStagedFilesFromStreamingMetadata(metaJson, stagedByFileId, stagedFiles)
             require(stagedFiles.size == fileCount) { "ملفات الأرشيف لا تطابق بياناته الوصفية" }
             journalOwned = true
-            restoreAllStagedWithJournal(metaJson, sessionId, stagingDir, stagedFiles, reEncrypt = true)
+            restoreAllStagedWithJournal(metaJson, sessionId, stagingDir, stagedFiles, reEncrypt = true, cancellation = cancellation)
         } catch (e: Exception) {
             if (!journalOwned) stagingDir.deleteRecursively()
             throw e
@@ -950,10 +984,12 @@ class BackupViewModel @Inject constructor(
         stagingDir: File,
         stagedFiles: List<StagedFile>,
         reEncrypt: Boolean,
+        cancellation: RestoreCancellation?,
     ) {
         var journalOwnsStaging = false
         try {
             RestoreFiles.mutex.withLock {
+                cancellation?.check()
                 check(restoreJournalDao.getPendingJournal() == null) { "An earlier restore is pending" }
                 val filesDir = context.filesDir.canonicalFile
                 val allowedDirectories = setOf("documents", "audio_wills", "video_wills")
@@ -978,6 +1014,7 @@ class BackupViewModel @Inject constructor(
                 val restoredPaths = destinations.zip(entries.map { it.destination.absolutePath }).toMap()
                 val journalJson = JSONArray(entries.map { it.toJson() }).toString()
                 try {
+                    cancellation?.check()
                     RestoreFiles.checkpoint("before-journal")
                     withContext(NonCancellable) {
                         journalOwnsStaging = true
@@ -989,6 +1026,7 @@ class BackupViewModel @Inject constructor(
                     RestoreFiles.checkpoint("before-first-move")
                     for ((index, entry) in entries.withIndex()) {
                         currentCoroutineContext().ensureActive()
+                        cancellation?.check()
                         RestoreFiles.moveNewAttachment(entry)
                         if (index < entries.lastIndex) RestoreFiles.checkpoint("between-moves")
                     }
@@ -1005,6 +1043,10 @@ class BackupViewModel @Inject constructor(
                     }
                     currentCoroutineContext().ensureActive()
                     RestoreFiles.checkpoint("before-room")
+                    if (cancellation != null) {
+                        cancellation.beginCommit()
+                        _canCancelRestore.value = false
+                    }
                     withContext(NonCancellable) {
                         db.withTransaction {
                             willDao.deleteAllWills()
@@ -1058,7 +1100,9 @@ class BackupViewModel @Inject constructor(
 
     private data class StagedFile(val staged: File, val final: File)
 
-    private suspend fun restoreAllStaged(json: String, reEncrypt: Boolean) {
+    private suspend fun restoreAllStaged(
+        json: String, reEncrypt: Boolean, cancellation: RestoreCancellation?,
+    ) {
         val root = JSONObject(json)
         val version = root.optInt("version")
         require(version in 1..2) { "إصدار ملف النسخة غير مدعوم: $version" }
@@ -1072,14 +1116,16 @@ class BackupViewModel @Inject constructor(
         try {
             val willsArr = root.getJSONArray("wills")
             for (i in 0 until willsArr.length()) {
+                cancellation?.check()
                 stageWillMediaFiles(willsArr.getJSONObject(i), i, stagingDir, stagedFiles, reEncrypt)
             }
             val docsArr = root.getJSONArray("documents")
             for (i in 0 until docsArr.length()) {
+                cancellation?.check()
                 stageDocumentFile(docsArr.getJSONObject(i), i, stagingDir, stagedFiles)
             }
             journalOwned = true
-            restoreAllStagedWithJournal(root, sessionId, stagingDir, stagedFiles, reEncrypt)
+            restoreAllStagedWithJournal(root, sessionId, stagingDir, stagedFiles, reEncrypt, cancellation)
         } catch (e: Exception) {
             if (!journalOwned) stagingDir.deleteRecursively()
             throw e

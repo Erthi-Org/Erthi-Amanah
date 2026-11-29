@@ -132,7 +132,15 @@ fun BackupScreen(
 
             // ── Local backup status card ───────────────────────────────────
             when (val s = state) {
-                is BackupState.InProgress -> StatusCard(isLoading = true, message = "جارٍ المعالجة...", isError = false)
+                is BackupState.InProgress -> {
+                    StatusCard(isLoading = true, message = "جارٍ المعالجة...", isError = false)
+                    val canCancelRestore by viewModel.canCancelRestore.collectAsState()
+                    if (canCancelRestore) {
+                        TextButton(onClick = viewModel::cancelRestore) {
+                            Text(stringResource(R.string.btn_cancel))
+                        }
+                    }
+                }
                 is BackupState.Success -> StatusCard(message = s.message, isError = false)
                 is BackupState.Error -> StatusCard(message = s.message, isError = true)
                 BackupState.Idle -> Unit

@@ -25,3 +25,6 @@ A separate writable document uses a proxy file descriptor to persist the first 6
 ## Internal capacity
 
 The lab uses a bounded Android userdata image and allocates at most 1 GiB inside the disposable app's private storage. An Android filesystem call must return `ENOSPC` before the restore is attempted. A real portable archive contains two five-MiB source documents. The app must reject the import when there is insufficient staging space, preserve both original attachments and all original rows, and successfully retry the same archive after releasing the allocation. The lab removes the allocation even when a check fails. Separate destination-capacity and device/provider cancellation acceptance remains open.
+
+
+The local restore screen offers cancellation until the Room commit boundary. The lab invokes that action between the first and second file moves. It checks that the old dataset and both documents survive, that journal-owned incoming files disappear, and that retry succeeds. Once commit starts, the UI removes cancellation and waits for the committed result. A provider read already blocked in Android can delay acknowledgement until control returns to the app.
