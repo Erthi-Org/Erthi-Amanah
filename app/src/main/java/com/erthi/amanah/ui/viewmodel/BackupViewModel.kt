@@ -925,7 +925,7 @@ class BackupViewModel @Inject constructor(
                     // Publish under fresh names and sync directory entries before Room can reference them.
                     val directories = entries.mapNotNull { it.destination.parentFile }.toSet()
                     for (directory in directories + filesDir) {
-                        val fd = Os.open(directory.absolutePath, OsConstants.O_RDONLY or OsConstants.O_DIRECTORY, 0)
+                        val fd = Os.open(directory.absolutePath, OsConstants.O_RDONLY, 0)
                         try {
                             Os.fsync(fd)
                         } finally {
