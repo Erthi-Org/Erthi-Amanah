@@ -13,6 +13,7 @@ import com.erthi.amanah.data.db.ErthiDatabase
 import com.erthi.amanah.data.db.dao.RestoreJournalDao
 import com.erthi.amanah.data.db.entity.DocumentEntity
 import com.erthi.amanah.data.db.entity.RestoreJournalEntity
+import com.erthi.amanah.data.worker.FieldEncryptionMigrationWorker
 import com.erthi.amanah.data.worker.RestoreRecoveryWorker
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
@@ -63,6 +64,19 @@ class RestoreCrashRecoveryTest {
     fun tearDown() {
         testDestinations.forEach { it.delete() }
         db.close()
+    }
+
+    @Test
+    fun productionWorkerFactoryInstantiatesRestoreAndMigrationWorkers() {
+        val application = ApplicationProvider.getApplicationContext<ErthiAmanaApplication>()
+        assertNotNull(
+            TestListenableWorkerBuilder<RestoreRecoveryWorker>(context)
+                .setWorkerFactory(application.workerFactory).build(),
+        )
+        assertNotNull(
+            TestListenableWorkerBuilder<FieldEncryptionMigrationWorker>(context)
+                .setWorkerFactory(application.workerFactory).build(),
+        )
     }
 
     // ── Scenario 1: kill before the Room transaction ──────────────────────

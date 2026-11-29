@@ -270,7 +270,7 @@ class RestoreFaultLabTest {
         val filler = File(context.filesDir, "fault-lab-space.bin")
         val probe = File(context.filesDir, "fault-lab-space.probe")
         val documentSize = 5 * 1024 * 1024
-        val maxAllocation = 1024L * 1024 * 1024
+        val maxAllocation = 6L * 1024 * 1024 * 1024
         val reserve = 2L * 1024 * 1024
         fun availableBytes(): Long {
             val stats = Os.statvfs(context.filesDir.absolutePath)

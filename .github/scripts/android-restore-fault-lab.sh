@@ -90,7 +90,13 @@ cancellation_cases() {
 }
 
 capacity_cases() {
-    # Exercise capacity on the disposable emulator's bounded userdata image last.
+    # The emulator can enforce a larger minimum userdata image than the runner requests.
+    local host_free
+    host_free=$(df -PB1 "${RUNNER_TEMP:-.}" | awk 'NR == 2 { print $4 }')
+    if [[ ! "$host_free" =~ ^[0-9]+$ ]] || ((host_free < 7 * 1024 * 1024 * 1024)); then
+        echo "Insufficient host disk headroom for the isolated Android capacity test" >&2
+        return 1
+    fi
     instrument internal-storage capacity > "$reports/internal-storage.txt"
     grep -Fx 'OK (1 test)' "$reports/internal-storage.txt"
     grep -F 'STORAGE_OK ENOSPC' "$reports/internal-storage.txt" | tee -a "$reports/summary.txt"

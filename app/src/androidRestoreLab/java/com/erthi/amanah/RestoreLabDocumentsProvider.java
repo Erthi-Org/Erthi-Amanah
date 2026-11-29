@@ -1,0 +1,135 @@
+package com.erthi.amanah;
+
+import android.database.Cursor;
+import android.database.MatrixCursor;
+import android.os.CancellationSignal;
+import android.os.Handler;
+import android.os.HandlerThread;
+import android.os.ParcelFileDescriptor;
+import android.os.ProxyFileDescriptorCallback;
+import android.os.storage.StorageManager;
+import android.provider.DocumentsContract.Document;
+import android.provider.DocumentsContract.Root;
+import android.provider.DocumentsProvider;
+import android.system.ErrnoException;
+import android.system.OsConstants;
+import java.io.File;
+import java.io.FileNotFoundException;
+import java.io.IOException;
+import java.io.RandomAccessFile;
+import java.util.Objects;
+
+/** Runs in the independent Android test APK process, whose classpath is Android and Java. */
+public final class RestoreLabDocumentsProvider extends DocumentsProvider {
+    public static final String AUTHORITY = "com.erthi.amanah.restorelab.documents";
+    public static final String ARCHIVE = "archive";
+    public static final String PARTIAL = "partial";
+    private static final int PARTIAL_BYTES = 64;
+
+    @Override public boolean onCreate() {
+        return true;
+    }
+
+    @Override public Cursor queryRoots(String[] projection) {
+        return new MatrixCursor(projection != null ? projection : new String[]{Root.COLUMN_ROOT_ID});
+    }
+
+    @Override public Cursor queryDocument(String documentId, String[] projection) throws FileNotFoundException {
+        checkId(documentId);
+        String[] columns = projection != null ? projection : new String[]{
+            Document.COLUMN_DOCUMENT_ID, Document.COLUMN_DISPLAY_NAME, Document.COLUMN_MIME_TYPE,
+            Document.COLUMN_SIZE, Document.COLUMN_FLAGS,
+        };
+        Object[] row = new Object[columns.length];
+        for (int index = 0; index < columns.length; index++) {
+            row[index] = switch (columns[index]) {
+                case Document.COLUMN_DOCUMENT_ID -> documentId;
+                case Document.COLUMN_DISPLAY_NAME -> documentId + ".wasi5bak";
+                case Document.COLUMN_MIME_TYPE -> "application/octet-stream";
+                case Document.COLUMN_SIZE -> documentFile(documentId).length();
+                case Document.COLUMN_FLAGS -> PARTIAL.equals(documentId) ? Document.FLAG_SUPPORTS_WRITE : 0;
+                default -> null;
+            };
+        }
+        MatrixCursor cursor = new MatrixCursor(columns);
+        cursor.addRow(row);
+        return cursor;
+    }
+
+    @Override public Cursor queryChildDocuments(String parentId, String[] projection, String sortOrder) {
+        return new MatrixCursor(projection != null ? projection : new String[]{Document.COLUMN_DOCUMENT_ID});
+    }
+
+    @Override public ParcelFileDescriptor openDocument(String documentId, String mode, CancellationSignal signal)
+            throws FileNotFoundException {
+        checkId(documentId);
+        if (ARCHIVE.equals(documentId) && "r".equals(mode)) {
+            return ParcelFileDescriptor.open(documentFile(ARCHIVE), ParcelFileDescriptor.MODE_READ_ONLY);
+        }
+        if (!PARTIAL.equals(documentId) || !mode.startsWith("w")) {
+            throw new FileNotFoundException("Unsupported fixture access");
+        }
+
+        RandomAccessFile target = new RandomAccessFile(documentFile(PARTIAL), "rw");
+        HandlerThread thread = new HandlerThread("restore-lab-document-writer");
+        thread.start();
+        try {
+            target.setLength(0);
+            StorageManager storage = Objects.requireNonNull(getContext()).getSystemService(StorageManager.class);
+            return storage.openProxyFileDescriptor(ParcelFileDescriptor.MODE_WRITE_ONLY,
+                new ProxyFileDescriptorCallback() {
+                    @Override public long onGetSize() throws ErrnoException {
+                        try {
+                            return target.length();
+                        } catch (IOException failure) {
+                            throw new ErrnoException("fixture size", OsConstants.EIO, failure);
+                        }
+                    }
+
+                    @Override public int onWrite(long offset, int size, byte[] data) throws ErrnoException {
+                        int writable = (int) Math.max(0, Math.min(PARTIAL_BYTES - offset, size));
+                        try {
+                            target.seek(offset);
+                            target.write(data, 0, writable);
+                            target.getFD().sync();
+                        } catch (IOException failure) {
+                            throw new ErrnoException("fixture write", OsConstants.EIO, failure);
+                        }
+                        if (writable < size) {
+                            throw new ErrnoException("fixture provider write interrupted", OsConstants.EIO);
+                        }
+                        return writable;
+                    }
+
+                    @Override public void onRelease() {
+                        closeWriter(target, thread);
+                    }
+                }, new Handler(thread.getLooper()));
+        } catch (IOException | RuntimeException failure) {
+            closeWriter(target, thread);
+            FileNotFoundException rejected = new FileNotFoundException("Unable to open the fixture destination");
+            rejected.initCause(failure);
+            throw rejected;
+        }
+    }
+
+    private static void closeWriter(RandomAccessFile target, HandlerThread thread) {
+        try {
+            target.close();
+        } catch (IOException ignored) {
+            // The fixture has already reported the write result to Android.
+        } finally {
+            thread.quitSafely();
+        }
+    }
+
+    private static void checkId(String id) throws FileNotFoundException {
+        if (!ARCHIVE.equals(id) && !PARTIAL.equals(id)) {
+            throw new FileNotFoundException("Unknown fixture");
+        }
+    }
+
+    private File documentFile(String id) {
+        return new File(Objects.requireNonNull(getContext()).getFilesDir(), id);
+    }
+}

@@ -2,8 +2,10 @@ package com.erthi.amanah.data.worker
 
 import android.content.Context
 import androidx.hilt.work.HiltWorker
+import androidx.room.withTransaction
 import androidx.work.CoroutineWorker
 import androidx.work.WorkerParameters
+import com.erthi.amanah.data.db.ErthiDatabase
 import com.erthi.amanah.data.db.dao.AssetDao
 import com.erthi.amanah.data.db.dao.BeneficiaryDao
 import com.erthi.amanah.data.db.dao.DebtDao
@@ -25,6 +27,7 @@ import kotlinx.coroutines.withContext
 class FieldEncryptionMigrationWorker @AssistedInject constructor(
     @Assisted context: Context,
     @Assisted workerParams: WorkerParameters,
+    private val db: ErthiDatabase,
     private val cipher: FieldCipher,
     private val beneficiaryDao: BeneficiaryDao,
     private val debtDao: DebtDao,
@@ -37,25 +40,28 @@ class FieldEncryptionMigrationWorker @AssistedInject constructor(
         val prefs = applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
         if (prefs.getBoolean(KEY_DONE, false)) return@withContext Result.success()
 
-        beneficiaryDao.getAllBeneficiaries().first()
-            .filter { !it.fullName.startsWith(cipher.ENC) }
-            .forEach { beneficiaryDao.updateBeneficiary(cipher.encrypt(it)) }
-
-        debtDao.getAllDebts().first()
-            .filter { !it.personName.startsWith(cipher.ENC) }
-            .forEach { debtDao.updateDebt(cipher.encrypt(it)) }
-
-        assetDao.getAllAssets().first()
-            .filter { !it.name.startsWith(cipher.ENC) }
-            .forEach { assetDao.updateAsset(cipher.encrypt(it)) }
-
-        entrustedDao.getAllEntrusted().first()
-            .filter { !it.ownerName.startsWith(cipher.ENC) }
-            .forEach { entrustedDao.updateEntrusted(cipher.encrypt(it)) }
-
-        digitalAccountDao.getAllAccounts().first()
-            .filter { !it.platform.startsWith(cipher.ENC) }
-            .forEach { digitalAccountDao.updateAccount(cipher.encrypt(it)) }
+        db.withTransaction {
+            for (row in beneficiaryDao.getAllBeneficiaries().first()) {
+                val encrypted = cipher.encrypt(row)
+                if (encrypted != row) beneficiaryDao.updateBeneficiary(encrypted)
+            }
+            for (row in debtDao.getAllDebts().first()) {
+                val encrypted = cipher.encrypt(row)
+                if (encrypted != row) debtDao.updateDebt(encrypted)
+            }
+            for (row in assetDao.getAllAssets().first()) {
+                val encrypted = cipher.encrypt(row)
+                if (encrypted != row) assetDao.updateAsset(encrypted)
+            }
+            for (row in entrustedDao.getAllEntrusted().first()) {
+                val encrypted = cipher.encrypt(row)
+                if (encrypted != row) entrustedDao.updateEntrusted(encrypted)
+            }
+            for (row in digitalAccountDao.getAllAccounts().first()) {
+                val encrypted = cipher.encrypt(row)
+                if (encrypted != row) digitalAccountDao.updateAccount(encrypted)
+            }
+        }
 
         prefs.edit().putBoolean(KEY_DONE, true).apply()
         Result.success()
