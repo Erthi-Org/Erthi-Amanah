@@ -1,7 +1,7 @@
 package com.erthi.amanah
 
 import android.database.sqlite.SQLiteDatabase
-import androidx.room.testing.MigrationTestHelper
+import androidx.room.Room
 import androidx.sqlite.db.SupportSQLiteDatabase
 import androidx.sqlite.db.SupportSQLiteOpenHelper
 import androidx.sqlite.db.framework.FrameworkSQLiteOpenHelperFactory
@@ -12,7 +12,6 @@ import com.erthi.amanah.data.di.MIGRATION_1_2
 import com.erthi.amanah.data.di.MIGRATION_2_3
 import org.junit.After
 import org.junit.Assert.assertEquals
-import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import java.util.UUID
@@ -72,11 +71,14 @@ class DatabaseMigrationTest {
             ).build(),
         )
 
-    @get:Rule
-    val helper: MigrationTestHelper = MigrationTestHelper(
-        InstrumentationRegistry.getInstrumentation(),
-        ErthiDatabase::class.java,
-    )
+    private fun openAtCurrentVersion(name: String, verify: (SupportSQLiteDatabase) -> Unit) {
+        Room.databaseBuilder(context, ErthiDatabase::class.java, name)
+            .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
+            .build().use { database ->
+                // Opening through Room validates the migrated schema against the generated implementation.
+                verify(database.openHelper.writableDatabase)
+            }
+    }
 
     // ── V1 → V2 ──────────────────────────────────────────────────────────────
 
@@ -130,7 +132,7 @@ class DatabaseMigrationTest {
                     "VALUES ('Google', 'email', 'encrypted_pass', 1000, 2000)"
             )
         }
-        helper.runMigrationsAndValidate(name, 3, true, MIGRATION_2_3).use { db ->
+        openAtCurrentVersion(name) { db ->
             // Wills preserved.
             val wCursor = db.query("SELECT title FROM wills")
             assertEquals(1, wCursor.count)
@@ -165,7 +167,7 @@ class DatabaseMigrationTest {
             db.execSQL("INSERT INTO debts (direction, personName, amount, currency, description, evidence, status, createdAt, updatedAt) VALUES ('owed_by_me', 'Khalid', 500.0, 'SAR', 'Car loan', '', 'pending', 1000, 2000)")
             db.execSQL("INSERT INTO assets (type, name, description, currency, location, accountReference, notes, createdAt, updatedAt) VALUES ('real_estate', 'House', 'Family home', 'SAR', 'Riyadh', '', '', 1000, 2000)")
         }
-        helper.runMigrationsAndValidate(name, 3, true, MIGRATION_1_2, MIGRATION_2_3).use { db ->
+        openAtCurrentVersion(name) { db ->
             // All V1 tables preserved.
             db.query("SELECT title FROM wills").use { c ->
                 assertEquals(1, c.count)
