@@ -324,6 +324,11 @@ jobs:
           printf '%s' "$KEYSTORE_B64" | base64 --decode > "$DEBUG_KEYSTORE_FILE"
           unset KEYSTORE_B64
           bash gradlew :app:assembleDebugAndroidTest -PinstalledUpgradeTest=true --no-daemon
+      - name: Check signed inputs before starting the emulator
+        run: |
+          bash .github/scripts/android-installed-upgrade.sh --preflight \
+            "$RUNNER_TEMP/upgrade-baseline/app-debug.apk" "$RUNNER_TEMP/upgrade-candidate/app-debug.apk" \
+            app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
       - name: Enable KVM on the GitHub-hosted runner
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
