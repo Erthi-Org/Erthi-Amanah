@@ -16,3 +16,5 @@
 | `c800813` | Audio recording now saves encrypted chunks with a Room will reference and opens existing recordings from the list. Added byte verification and corrupt-playback cleanup coverage. |
 
 The [release gates](RELEASE_GATES.md) and [acceptance packet](ACCEPTANCE.md) track external approvals and device work. Production distribution requires owner authorization.
+
+The next W06 batch adds a branch CI fault lab with twelve process-stop checkpoints and a boot during recovery. It also recovers orphaned staging directories while protecting live sessions and leaving invalid journal records available for investigation. [Fault-lab protocol](RESTORE-FAULT-LAB.md)

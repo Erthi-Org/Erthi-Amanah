@@ -1,0 +1,16 @@
+# Android restore fault lab
+
+The branch-push CI job builds an isolated Debug and instrumentation pair using `-PrestoreFaultLab=true`. The ordinary APK keeps the observer disabled. The isolated emulator starts with no installation of the target package, and CI uploads reports only.
+
+For each checkpoint the host uses a portable archive created by the app's exporter through FileProvider. It seeds two distinct synthetic datasets with a will, a vault item, a beneficiary and two encrypted documents. Instrumentation durably records the target PID and waits at the boundary. The host confirms that PID, runs Android's `am force-stop`, checks that the PID went away, and starts a new instrumented process. The in-transaction case also reboots Android before verification.
+
+| Checkpoints | Expected verified dataset |
+| --- | --- |
+| Archive read, attachment decryption, attachment staging, before journal | Original rows and intact original document bytes |
+| After journal, before the first move, between two moves, after all moves | Original dataset. Worker rolls back only the journal-owned publications |
+| Before Room transaction, inside Room transaction after table writes begin | Original dataset. Room and the worker settle the SQLite and file state |
+| After Room commit, on entry to staging cleanup | Restored dataset. Both final attachment paths are owned by the restored rows |
+
+Verification decrypts and compares the will, vault item, beneficiary, and both attachments. It also checks the journal, the abandoned staging namespace, the count and ownership of published attachments, and a sentinel in an unrelated directory. CI keeps the per-phase records, tested tree, APK checksum, emulator fingerprint and test output.
+
+Process stops demonstrate app recovery on the recorded emulator. W06 also requires journal-corruption and ownership evidence. W07 has a separate scope covering an actual revoked grant, local and destination capacity, user cancellation, remote write interruption and retry. See [release gates](RELEASE_GATES.md).

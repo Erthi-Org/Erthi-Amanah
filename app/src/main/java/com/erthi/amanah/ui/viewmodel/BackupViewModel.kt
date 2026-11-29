@@ -670,7 +670,7 @@ class BackupViewModel @Inject constructor(
         val metaBytes = crypto.decrypt(CryptoManager.EncryptedData(metaIv, metaCt))
         val metaJson = JSONObject(String(metaBytes, Charsets.UTF_8))
         val sessionId = RestoreFiles.ROLLBACK_SESSION_PREFIX + UUID.randomUUID()
-        val stagingDir = Files.createDirectory(File(context.filesDir, "restore_staging_$sessionId").toPath()).toFile()
+        val stagingDir = RestoreFiles.createStaging(context.filesDir, sessionId)
         val stagedFiles = mutableListOf<StagedFile>()
         // After handing off staging, the transaction or recovery worker owns cleanup.
         var journalOwned = false
@@ -697,6 +697,8 @@ class BackupViewModel @Inject constructor(
         } catch (e: Exception) {
             if (!journalOwned) stagingDir.deleteRecursively()
             throw e
+        } finally {
+            RestoreFiles.releaseStaging(stagingDir)
         }
     }
 
@@ -719,6 +721,7 @@ class BackupViewModel @Inject constructor(
         val seal = if (sealed) PortableBackupSeal.Reader(input) else null
         val din = seal?.body ?: input
         val salt = ByteArray(32); din.readFully(salt)
+        RestoreFiles.checkpoint("archive-read")
         val metaIv = ByteArray(12); din.readFully(metaIv)
         val metaCtLen = din.readInt()
         require(metaCtLen in 16..(MAX_METADATA_BYTES + 16)) { "حجم بيانات التعريف غير صالح" }
@@ -731,7 +734,7 @@ class BackupViewModel @Inject constructor(
         require(metaJson.optInt("version") == expectedVersion) { "إصدار الأرشيف غير مدعوم" }
         val declaredPlaintext = metaJson.optBoolean("portableDocumentsPlaintext", false)
         val sessionId = RestoreFiles.ROLLBACK_SESSION_PREFIX + UUID.randomUUID()
-        val stagingDir = Files.createDirectory(File(context.filesDir, "restore_staging_$sessionId").toPath()).toFile()
+        val stagingDir = RestoreFiles.createStaging(context.filesDir, sessionId)
         val stagedFiles = mutableListOf<StagedFile>()
         var journalOwned = false
         try {
@@ -753,6 +756,7 @@ class BackupViewModel @Inject constructor(
                     else -> stageDocumentFromPortableArchive(din, stagingFile, key, declaredPlaintext)
                 }
                 stagedByFileId[fileId] = stagingFile
+                RestoreFiles.checkpoint("attachment-staged")
             }
             if (seal != null) seal.verify(key)
             else require(din.read() == -1) { "بيانات زائدة في نهاية الأرشيف" }
@@ -763,6 +767,8 @@ class BackupViewModel @Inject constructor(
         } catch (e: Exception) {
             if (!journalOwned) stagingDir.deleteRecursively()
             throw e
+        } finally {
+            RestoreFiles.releaseStaging(stagingDir)
         }
     }
 
@@ -827,6 +833,7 @@ class BackupViewModel @Inject constructor(
                 din.readFully(ciphertext)
                 val chunk = BackupCrypto.decrypt(key, iv, ciphertext)
                 chunks.add(chunk)
+                RestoreFiles.checkpoint("attachment-decrypted")
                 totalSize += chunk.size
                 require(totalSize <= maxSize) { "حجم المستند يتجاوز الحد المسموح به" }
             }
@@ -925,16 +932,21 @@ class BackupViewModel @Inject constructor(
                 val restoredPaths = destinations.zip(entries.map { it.destination.absolutePath }).toMap()
                 val journalJson = JSONArray(entries.map { it.toJson() }).toString()
                 try {
+                    RestoreFiles.checkpoint("before-journal")
                     withContext(NonCancellable) {
                         journalOwnsStaging = true
                         restoreJournalDao.insertJournal(
                             RestoreJournalEntity(sessionId, journalJson, stagingDir.absolutePath)
                         )
                     }
-                    for (entry in entries) {
+                    RestoreFiles.checkpoint("after-journal")
+                    RestoreFiles.checkpoint("before-first-move")
+                    for ((index, entry) in entries.withIndex()) {
                         currentCoroutineContext().ensureActive()
                         RestoreFiles.moveNewAttachment(entry)
+                        if (index < entries.lastIndex) RestoreFiles.checkpoint("between-moves")
                     }
+                    RestoreFiles.checkpoint("after-moves")
                     // Publish under fresh names and sync directory entries before Room can reference them.
                     val directories = entries.mapNotNull { it.destination.parentFile }.toSet()
                     for (directory in directories + filesDir) {
@@ -946,6 +958,7 @@ class BackupViewModel @Inject constructor(
                         }
                     }
                     currentCoroutineContext().ensureActive()
+                    RestoreFiles.checkpoint("before-room")
                     withContext(NonCancellable) {
                         db.withTransaction {
                             willDao.deleteAllWills()
@@ -956,6 +969,7 @@ class BackupViewModel @Inject constructor(
                             digitalAccountDao.deleteAll()
                             documentDao.deleteAll()
                             vaultItemDao.deleteAll()
+                            RestoreFiles.checkpoint("inside-room")
                             restoreWillsFromStaged(
                                 metaJson.getJSONArray("wills"), reEncrypt,
                                 metaJson.optBoolean("portableWillContentPlaintext", false), restoredPaths,
@@ -970,6 +984,7 @@ class BackupViewModel @Inject constructor(
                             restoreJournalDao.deleteJournal(sessionId)
                         }
                         journalOwnsStaging = false
+                        RestoreFiles.checkpoint("after-room")
                     }
                 } catch (e: Exception) {
                     withContext(NonCancellable) {
@@ -986,7 +1001,10 @@ class BackupViewModel @Inject constructor(
                 }
             }
         } finally {
-            if (!journalOwnsStaging) stagingDir.deleteRecursively()
+            if (!journalOwnsStaging) {
+                RestoreFiles.checkpoint("staging-cleanup")
+                stagingDir.deleteRecursively()
+            }
         }
     }
 
@@ -1002,7 +1020,7 @@ class BackupViewModel @Inject constructor(
             "beneficiaries", "digitalAccounts", "documents", "vaultItems")
         for (key in requiredKeys) require(root.has(key)) { "بيانات ناقصة: $key" }
         val sessionId = RestoreFiles.ROLLBACK_SESSION_PREFIX + UUID.randomUUID()
-        val stagingDir = Files.createDirectory(File(context.filesDir, "restore_staging_$sessionId").toPath()).toFile()
+        val stagingDir = RestoreFiles.createStaging(context.filesDir, sessionId)
         val stagedFiles = mutableListOf<StagedFile>()
         var journalOwned = false
         try {
@@ -1019,6 +1037,8 @@ class BackupViewModel @Inject constructor(
         } catch (e: Exception) {
             if (!journalOwned) stagingDir.deleteRecursively()
             throw e
+        } finally {
+            RestoreFiles.releaseStaging(stagingDir)
         }
     }
 

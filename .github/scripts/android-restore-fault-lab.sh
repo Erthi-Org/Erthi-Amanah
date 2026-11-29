@@ -1,0 +1,51 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+package=com.erthi.amanah.debug
+runner="$package.test/androidx.test.runner.AndroidJUnitRunner"
+reports=build/restore-fault-lab
+mkdir -p "$reports"
+test -z "$(adb shell pm path "$package" | tr -d '\r')"
+adb install app/build/outputs/apk/debug/app-debug.apk
+adb install -t app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
+{
+    git rev-parse HEAD HEAD^{tree}
+    adb shell getprop ro.build.fingerprint
+    sha256sum app/build/outputs/apk/debug/app-debug.apk
+} > "$reports/provenance.txt"
+
+instrument() {
+    timeout 100 adb shell am instrument -w -r \
+        -e class com.erthi.amanah.RestoreFaultLabTest \
+        -e labPhase "$1" -e checkpoint "$2" "$runner" | tr -d '\r'
+}
+
+for checkpoint in archive-read attachment-decrypted attachment-staged before-journal after-journal \
+    before-first-move between-moves after-moves before-room inside-room after-room staging-cleanup; do
+    instrument prepare "$checkpoint" > "$reports/$checkpoint.prepare.txt"
+    grep -Fx 'OK (1 test)' "$reports/$checkpoint.prepare.txt"
+    instrument interrupt "$checkpoint" > "$reports/$checkpoint.interrupt.txt" &
+    worker=$!
+    marker=
+    for ((attempt=0; attempt<120; attempt++)); do
+        marker=$(adb shell run-as "$package" cat files/fault-lab-checkpoint 2>/dev/null | tr -d '\r' || true)
+        [[ "$marker" == "$checkpoint "* ]] && break
+        kill -0 "$worker" 2>/dev/null || break
+        sleep 0.25
+    done
+    read -r reached pid <<< "$marker"
+    [[ "$reached" == "$checkpoint" && "$pid" =~ ^[0-9]+$ ]]
+    adb shell pidof "$package" | tr -d '\r' | grep -Fx "$pid"
+    adb shell am force-stop "$package"
+    wait "$worker" || true
+    if adb shell pidof "$package" | tr -d '\r' | grep -Fxq "$pid"; then
+        echo "Target process survived force-stop at $checkpoint" >&2
+        exit 1
+    fi
+    if [[ "$checkpoint" == inside-room ]]; then
+        bash .github/scripts/android-reboot.sh
+    fi
+    instrument verify "$checkpoint" > "$reports/$checkpoint.verify.txt"
+    grep -Fx 'OK (1 test)' "$reports/$checkpoint.verify.txt"
+    grep -F "RECOVERY_OK $checkpoint " "$reports/$checkpoint.verify.txt" | tee -a "$reports/summary.txt"
+done

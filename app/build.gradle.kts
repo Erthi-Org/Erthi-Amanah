@@ -7,6 +7,8 @@ plugins {
     alias(libs.plugins.hilt.android)
 }
 
+val restoreFaultLab = providers.gradleProperty("restoreFaultLab").orNull == "true"
+
 android {
     namespace = "com.erthi.amanah"
     compileSdk = 35
@@ -18,6 +20,7 @@ android {
         versionCode = 4
         versionName = "1.2.0"
 
+        buildConfigField("boolean", "RESTORE_FAULT_LAB", "false")
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
         vectorDrawables {
@@ -55,6 +58,7 @@ android {
             )
         }
         debug {
+            buildConfigField("boolean", "RESTORE_FAULT_LAB", restoreFaultLab.toString())
             applicationIdSuffix = ".debug"
             versionNameSuffix = "-debug"
             if (ciKeystoreFile != null) {
@@ -104,6 +108,10 @@ kapt {
 
 if (providers.gradleProperty("installedUpgradeTest").orNull == "true") {
     android.sourceSets.getByName("androidTest").java.srcDir("src/androidUpgradeTest/java")
+}
+
+if (restoreFaultLab) {
+    android.sourceSets.getByName("androidTest").java.srcDir("src/androidRestoreLab/java")
 }
 
 dependencies {

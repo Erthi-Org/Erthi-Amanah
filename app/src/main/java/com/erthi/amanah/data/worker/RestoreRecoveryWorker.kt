@@ -14,8 +14,6 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.IOException
-import java.nio.file.Files
-import java.util.Comparator
 
 @HiltWorker
 class RestoreRecoveryWorker @AssistedInject constructor(
@@ -26,10 +24,14 @@ class RestoreRecoveryWorker @AssistedInject constructor(
 
     override suspend fun doWork(): Result = withContext(Dispatchers.IO) {
         RestoreFiles.mutex.withLock {
-            val journal = restoreJournalDao.getPendingJournal() ?: return@withLock Result.success()
             val prefs = applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            val journal = restoreJournalDao.getPendingJournal()
             try {
                 val filesDir = applicationContext.filesDir.canonicalFile
+                if (journal == null) {
+                    RestoreFiles.removeAbandonedStaging(filesDir)
+                    return@withLock Result.success()
+                }
                 val recordedStaging = File(journal.stagingDirPath)
                 val staging = recordedStaging.canonicalFile
                 if (staging.name != recordedStaging.name || staging.parentFile != filesDir ||
@@ -63,12 +65,8 @@ class RestoreRecoveryWorker @AssistedInject constructor(
                     entries.forEach(RestoreFiles::publish)
                 }
                 restoreJournalDao.deleteJournal(journal.sessionId)
-                if (staging.exists()) {
-                    // Files.walk does not follow links outside the validated staging directory.
-                    Files.walk(staging.toPath()).use { paths ->
-                        paths.sorted(Comparator.reverseOrder()).forEach { Files.deleteIfExists(it) }
-                    }
-                }
+                RestoreFiles.deleteStaging(staging)
+                RestoreFiles.removeAbandonedStaging(filesDir)
                 prefs.edit().remove(PREF_KEY_LOSS_AT).remove(PREF_KEY_LOSS_SESSION).apply()
                 Result.success()
             } catch (e: CancellationException) {
@@ -78,8 +76,10 @@ class RestoreRecoveryWorker @AssistedInject constructor(
                     Result.retry()
                 } else {
                     // Preserve all staged copies and journal references for a later recovery.
-                    prefs.edit().putLong(PREF_KEY_LOSS_AT, System.currentTimeMillis())
-                        .putString(PREF_KEY_LOSS_SESSION, journal.sessionId).commit()
+                    if (journal != null) {
+                        prefs.edit().putLong(PREF_KEY_LOSS_AT, System.currentTimeMillis())
+                            .putString(PREF_KEY_LOSS_SESSION, journal.sessionId).commit()
+                    }
                     Result.failure()
                 }
             }

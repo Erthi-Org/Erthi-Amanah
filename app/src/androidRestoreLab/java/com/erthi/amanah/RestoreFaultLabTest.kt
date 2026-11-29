@@ -1,0 +1,188 @@
+package com.erthi.amanah
+
+import android.os.Bundle
+import android.os.Process
+import androidx.core.content.FileProvider
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
+import com.erthi.amanah.data.backup.DriveBackupManager
+import com.erthi.amanah.data.backup.RestoreFiles
+import com.erthi.amanah.data.db.entity.BeneficiaryEntity
+import com.erthi.amanah.data.db.entity.DocumentEntity
+import com.erthi.amanah.data.db.entity.VaultItemEntity
+import com.erthi.amanah.data.db.entity.WillEntity
+import com.erthi.amanah.data.di.DataStoreModule
+import com.erthi.amanah.data.di.DatabaseModule
+import com.erthi.amanah.data.security.AuthManager
+import com.erthi.amanah.data.security.CryptoManager
+import com.erthi.amanah.data.security.FieldCipher
+import com.erthi.amanah.data.security.VaultCrypto
+import com.erthi.amanah.ui.viewmodel.BackupState
+import com.erthi.amanah.ui.viewmodel.BackupViewModel
+import java.io.File
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
+import org.junit.Assert.assertArrayEquals
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+
+@RunWith(AndroidJUnit4::class)
+class RestoreFaultLabTest {
+    private val context = InstrumentationRegistry.getInstrumentation().targetContext
+    private val db = DatabaseModule.provideDatabase(context)
+    private val crypto = CryptoManager()
+    private val vault = VaultCrypto(crypto, db, db.vaultItemDao())
+    private val auth = AuthManager(context, DataStoreModule.provideDataStore(context), vault)
+    private val fields = FieldCipher(crypto)
+    private val docs = File(context.filesDir, "documents")
+    private val exports = File(context.filesDir, "exports")
+    private val archive = File(exports, "fault-lab.wasi5bak")
+    private val marker = File(context.filesDir, "fault-lab-checkpoint")
+    private val sentinel = File(context.filesDir, "restore_staging_unrelated/keep.txt")
+    private val viewModel = BackupViewModel(
+        context, db, db.willDao(), db.debtDao(), db.assetDao(), db.entrustedDao(),
+        db.beneficiaryDao(), db.digitalAccountDao(), db.documentDao(), db.vaultItemDao(),
+        crypto, vault, DriveBackupManager(context), db.restoreJournalDao(),
+    )
+
+    @Test
+    fun runLabPhase() = runBlocking(Dispatchers.IO) {
+        check(BuildConfig.RESTORE_FAULT_LAB)
+        val arguments = InstrumentationRegistry.getArguments()
+        try {
+            if (auth.isPinSet.first()) {
+                assertTrue(auth.verifyPin(PIN))
+                vault.unlock(auth.unlockVaultWithPin(PIN))
+            } else {
+                vault.unlock(auth.setPin(PIN))
+            }
+            when (requireNotNull(arguments.getString("labPhase"))) {
+                "prepare" -> {
+                    awaitRecovery()
+                    if (!archive.isFile) {
+                        seed("restored")
+                        exports.mkdirs()
+                        viewModel.exportPortableBackup(archiveUri(), PASSPHRASE)
+                        val state = result()
+                        assertTrue(state.toString(), state is BackupState.Success)
+                        assertTrue(archive.length() > 0)
+                    }
+                    seed("original")
+                    sentinel.parentFile!!.mkdirs()
+                    sentinel.writeText("keep")
+                    assertDataset("original")
+                }
+                "interrupt" -> {
+                    val checkpoint = requireNotNull(arguments.getString("checkpoint"))
+                    assertDataset("original")
+                    RestoreFiles.labObserver = { phase ->
+                        if (phase == checkpoint) {
+                            marker.outputStream().use { output ->
+                                output.write("$phase ${Process.myPid()}\n".encodeToByteArray())
+                                output.fd.sync()
+                            }
+                            // The host must stop the Android process while it is at this boundary.
+                            check(CountDownLatch(1).await(75, TimeUnit.SECONDS)) { "Host did not kill the process" }
+                        }
+                    }
+                    viewModel.importPortableBackup(archiveUri(), PASSPHRASE)
+                    error("Expected Android to kill the process, got ${result(timeoutMillis = 80_000)}")
+                }
+                "verify" -> {
+                    val checkpoint = requireNotNull(arguments.getString("checkpoint"))
+                    val (reached, oldPid) = marker.readText().trim().split(' ')
+                    assertEquals(checkpoint, reached)
+                    assertFalse("Must verify in a new process", oldPid.toInt() == Process.myPid())
+                    awaitRecovery()
+                    val committed = checkpoint == "after-room" || checkpoint == "staging-cleanup"
+                    assertDataset(if (committed) "restored" else "original")
+                    assertEquals("keep", sentinel.readText())
+                    val published = docs.listFiles().orEmpty().filter { it.name.startsWith("rollback-") }
+                    assertEquals(if (committed) 2 else 0, published.size)
+                    val rows = db.documentDao().getAllDocuments().first()
+                    assertTrue(published.all { file -> rows.any { File(it.filePath).canonicalFile == file.canonicalFile } })
+                    assertNull(db.restoreJournalDao().getPendingJournal())
+                    assertTrue(marker.delete())
+                    InstrumentationRegistry.getInstrumentation().sendStatus(0, Bundle().apply {
+                        putString("recovery", "RECOVERY_OK $checkpoint ${if (committed) "restored" else "original"}")
+                    })
+                }
+                else -> error("Unknown restore lab phase")
+            }
+        } finally {
+            RestoreFiles.labObserver = null
+            vault.lock()
+            db.close()
+        }
+    }
+
+    private fun archiveUri() = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", archive)
+
+    private suspend fun result(timeoutMillis: Long = 30_000): BackupState = withTimeout(timeoutMillis) {
+        viewModel.state.first { it is BackupState.Success || it is BackupState.Error }
+    }
+
+    private suspend fun awaitRecovery() = withTimeout(30_000) {
+        while (db.restoreJournalDao().getPendingJournal() != null ||
+            context.filesDir.listFiles().orEmpty().any { it.name.startsWith("restore_staging_rollback-") }
+        ) {
+            delay(125)
+        }
+    }
+
+    private suspend fun seed(label: String) {
+        db.willDao().deleteAllWills()
+        db.documentDao().deleteAll()
+        db.beneficiaryDao().deleteAll()
+        db.vaultItemDao().deleteAll()
+        docs.mkdirs()
+        // The host guarantees this package first ran on a fresh emulator for this lab.
+        docs.listFiles().orEmpty().filter { it.name.startsWith("rollback-") }.forEach { check(it.delete()) }
+        db.willDao().insertWill(WillEntity(title = label, content = fields.enc("$label will body")))
+        db.beneficiaryDao().insertBeneficiary(fields.encrypt(BeneficiaryEntity(fullName = "$label beneficiary", relation = "synthetic")))
+        db.vaultItemDao().insert(VaultItemEntity(serviceName = vault.encrypt(label), password = vault.encrypt("$label fixture password")))
+        repeat(2) { index ->
+            val file = File(docs, "$label-$index.wasi_doc")
+            file.outputStream().use { crypto.encryptDocument(documentBytes(label, index).inputStream(), it) {} }
+            db.documentDao().insertDocument(DocumentEntity(title = "$index", filePath = file.absolutePath))
+        }
+    }
+
+    private suspend fun assertDataset(label: String) {
+        val will = db.willDao().getAllWills().first().single()
+        assertEquals(label, will.title)
+        assertEquals("$label will body", fields.dec(will.content))
+        val beneficiary = db.beneficiaryDao().getAllBeneficiaries().first().single()
+        assertEquals("$label beneficiary", fields.decrypt(beneficiary).fullName)
+        val item = db.vaultItemDao().getAllItems().first().single()
+        assertEquals("$label fixture password", vault.decrypt(item.password))
+
+        val documents = db.documentDao().getAllDocuments().first().sortedBy { it.title }
+        assertEquals(listOf("0", "1"), documents.map { it.title })
+        documents.forEachIndexed { index, row ->
+            val file = File(row.filePath).canonicalFile
+            assertEquals(docs.canonicalFile, file.parentFile)
+            val bytes = file.readBytes()
+            assertEquals("WASI_DOC", bytes.copyOfRange(0, 8).decodeToString())
+            val plaintext = crypto.decrypt(CryptoManager.EncryptedData.fromByteArray(bytes.copyOfRange(8, bytes.size)))
+            // Compare every byte of each attachment, including the distinct fixture marker.
+            assertArrayEquals(documentBytes(label, index), plaintext)
+        }
+    }
+
+    private fun documentBytes(label: String, index: Int) = "Synthetic $label attachment $index".encodeToByteArray()
+
+    private companion object {
+        const val PIN = "826471"
+        const val PASSPHRASE = "synthetic process death laboratory"
+    }
+}

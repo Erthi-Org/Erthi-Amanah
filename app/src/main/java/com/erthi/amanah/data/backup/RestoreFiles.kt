@@ -1,5 +1,6 @@
 package com.erthi.amanah.data.backup
 
+import com.erthi.amanah.BuildConfig
 import kotlinx.coroutines.sync.Mutex
 import org.json.JSONArray
 import org.json.JSONObject
@@ -10,6 +11,7 @@ import java.nio.file.LinkOption.NOFOLLOW_LINKS
 import java.nio.file.StandardCopyOption.ATOMIC_MOVE
 import java.nio.file.StandardCopyOption.REPLACE_EXISTING
 import java.security.MessageDigest
+import java.util.Comparator
 
 internal object RestoreFiles {
     val mutex = Mutex()
@@ -17,7 +19,52 @@ internal object RestoreFiles {
 
     private val attachmentDirectories = setOf("documents", "audio_wills", "video_wills")
     private val sessionPattern = Regex("rollback-[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}")
+    private const val STAGING_PREFIX = "restore_staging_"
+    private val activeStaging = mutableSetOf<File>()
     private val extensionPattern = Regex("[A-Za-z0-9_]{1,16}")
+
+    // Use the same monitor for creation and sweeping. A startup worker can run while
+    // an import is still staging and has yet to insert its Room journal.
+    @Synchronized
+    fun createStaging(filesDir: File, sessionId: String): File {
+        require(sessionPattern.matches(sessionId))
+        val directory = File(filesDir.canonicalFile, STAGING_PREFIX + sessionId)
+        Files.createDirectory(directory.toPath())
+        activeStaging.add(directory)
+        return directory
+    }
+
+    @Synchronized
+    fun releaseStaging(directory: File) {
+        activeStaging.remove(directory)
+    }
+
+    /** Call under [mutex] once the journal confirms there is nothing left to replay. */
+    @Synchronized
+    fun removeAbandonedStaging(filesDir: File) {
+        val root = filesDir.canonicalFile
+        for (directory in root.listFiles().orEmpty()) {
+            val session = directory.name.removePrefix(STAGING_PREFIX)
+            if (!directory.name.startsWith(STAGING_PREFIX) || !sessionPattern.matches(session)) continue
+            if (directory in activeStaging || !Files.isDirectory(directory.toPath(), NOFOLLOW_LINKS)) continue
+            deleteStaging(directory)
+        }
+    }
+
+    fun deleteStaging(directory: File) {
+        if (!Files.exists(directory.toPath(), NOFOLLOW_LINKS)) return
+        // The default walk does not follow symbolic links.
+        Files.walk(directory.toPath()).use { paths ->
+            paths.sorted(Comparator.reverseOrder()).forEach { Files.deleteIfExists(it) }
+        }
+    }
+
+    // Only the separately built fault-lab APK invokes the instrumentation observer.
+    @Volatile internal var labObserver: ((String) -> Unit)? = null
+
+    fun checkpoint(name: String) {
+        if (BuildConfig.RESTORE_FAULT_LAB) labObserver?.invoke(name)
+    }
 
     fun rollbackDestination(original: File, sessionId: String, index: Int): File {
         val suffix = original.extension.takeIf(extensionPattern::matches)?.let { ".$it" }.orEmpty()
