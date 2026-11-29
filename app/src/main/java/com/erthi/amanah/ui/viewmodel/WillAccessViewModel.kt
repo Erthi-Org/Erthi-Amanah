@@ -7,6 +7,7 @@ import com.erthi.amanah.data.db.ErthiDatabase
 import com.erthi.amanah.data.db.dao.BeneficiaryDao
 import com.erthi.amanah.data.db.entity.BeneficiaryEntity
 import com.erthi.amanah.data.security.AuthManager
+import com.erthi.amanah.data.security.PinAttempt
 import com.erthi.amanah.data.security.FieldCipher
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.SharingStarted
@@ -33,11 +34,7 @@ class WillAccessViewModel @Inject constructor(
     private val confirmation = Mutex()
 
     suspend fun saveWillPreferences(pin: String, selections: Map<Long, Boolean>): Boolean = confirmation.withLock {
-        if (authManager.remainingLockMs() > 0L) return@withLock false
-        if (!authManager.verifyPin(pin)) {
-            authManager.recordFailedAttempt()
-            return@withLock false
-        }
+        if (authManager.attemptPin(pin) != PinAttempt.Accepted) return@withLock false
         authManager.clearLockout()
         db.withTransaction {
             for ((id, selected) in selections) {

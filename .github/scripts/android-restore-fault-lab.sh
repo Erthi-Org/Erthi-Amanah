@@ -93,3 +93,34 @@ grep -F 'CANCELLATION_OK between-moves' "$reports/user-cancel.txt" | tee -a "$re
 instrument internal-storage capacity > "$reports/internal-storage.txt"
 grep -Fx 'OK (1 test)' "$reports/internal-storage.txt"
 grep -F 'STORAGE_OK ENOSPC' "$reports/internal-storage.txt" | tee -a "$reports/summary.txt"
+
+verify_lockout() {
+    instrument "$1" lockout > "$reports/$1.txt"
+    grep -Fx 'OK (1 test)' "$reports/$1.txt"
+    grep -F "LOCKOUT_OK $1 " "$reports/$1.txt" | tee -a "$reports/summary.txt"
+}
+
+# Change only the disposable Android guest clock and restore its configuration.
+automatic_time=$(adb shell settings get global auto_time | tr -d '\r')
+restore_time() {
+    adb shell cmd alarm set-time "$(date +%s)000"
+    if [[ "$automatic_time" == null ]]; then
+        adb shell settings delete global auto_time
+    else
+        adb shell settings put global auto_time "$automatic_time"
+    fi
+}
+trap 'restore_time || true' EXIT
+adb shell settings put global auto_time 0
+verify_lockout lockout-prime
+time_seed=$(adb shell date +%s | tr -d '\r')
+adb shell am force-stop "$package"
+adb shell cmd alarm set-time "$(( (time_seed + 3600) * 1000 ))"
+verify_lockout clock-forward
+adb shell am force-stop "$package"
+adb shell cmd alarm set-time "$(( (time_seed - 3600) * 1000 ))"
+verify_lockout clock-backward
+restore_time
+trap - EXIT
+bash .github/scripts/android-reboot.sh
+verify_lockout lockout-reboot

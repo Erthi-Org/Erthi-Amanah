@@ -93,6 +93,11 @@ class MainActivity : AppCompatActivity() {
         if (hasFocus) sensitiveClipboard.clearExpired()
     }
 
+    override fun onUserInteraction() {
+        super.onUserInteraction()
+        authViewModel?.onUserInteraction()
+    }
+
     override fun onUserLeaveHint() {
         super.onUserLeaveHint()
         lockSession()

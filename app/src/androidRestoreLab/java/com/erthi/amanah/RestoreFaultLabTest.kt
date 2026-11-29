@@ -5,6 +5,7 @@ import android.content.pm.PackageManager
 import android.os.Bundle
 import android.os.Process
 import android.provider.DocumentsContract
+import android.provider.Settings
 import android.system.ErrnoException
 import android.system.Os
 import android.system.OsConstants
@@ -22,6 +23,7 @@ import com.erthi.amanah.data.di.DatabaseModule
 import com.erthi.amanah.data.security.AuthManager
 import com.erthi.amanah.data.security.CryptoManager
 import com.erthi.amanah.data.security.FieldCipher
+import com.erthi.amanah.data.security.PinAttempt
 import com.erthi.amanah.data.security.VaultCrypto
 import com.erthi.amanah.ui.viewmodel.BackupState
 import com.erthi.amanah.ui.viewmodel.BackupViewModel
@@ -199,6 +201,8 @@ class RestoreFaultLabTest {
                     })
                 }
                 "internal-storage" -> exerciseInternalStorage()
+                "lockout-prime", "clock-forward", "clock-backward", "lockout-reboot" ->
+                    exerciseLockout(requireNotNull(arguments.getString("labPhase")))
                 else -> error("Unknown restore lab phase")
             }
         } finally {
@@ -225,6 +229,39 @@ class RestoreFaultLabTest {
 
     private fun stagingDirectories() = context.filesDir.listFiles().orEmpty().filter {
         it.name.startsWith("restore_staging_rollback-")
+    }
+
+    private suspend fun exerciseLockout(phase: String) {
+        val fixture = File(context.filesDir, "fault-lab-lockout")
+        val boot = Settings.Global.getInt(context.contentResolver, Settings.Global.BOOT_COUNT, -1)
+        assertTrue(boot >= 0)
+        if (phase == "lockout-prime") {
+            auth.clearLockout()
+            // Seed the longest tier to leave time for process restarts and the clock changes.
+            repeat(10) { auth.recordFailedAttempt() }
+            fixture.writeText("${System.currentTimeMillis()} $boot ${Process.myPid()}")
+        }
+        val (wall, originalBoot, originalPid) = fixture.readText().split(' ').map { it.toLong() }
+        val remaining = auth.remainingLockMs()
+        assertTrue("The actual persisted lockout must still be active", remaining in 1L..300_000L)
+        assertTrue(auth.attemptPin(PIN) is PinAttempt.Locked)
+        val now = System.currentTimeMillis()
+        when (phase) {
+            "clock-forward" -> assertTrue(now - wall > 1_800_000L)
+            "clock-backward" -> assertTrue(wall - now > 1_800_000L)
+            "lockout-reboot" -> {
+                assertTrue(boot.toLong() > originalBoot)
+                assertTrue("First lockout evaluation after reboot restarts the timer", remaining > 295_000L)
+            }
+        }
+        if (phase != "lockout-prime") assertFalse("Expected a new process", Process.myPid().toLong() == originalPid)
+        InstrumentationRegistry.getInstrumentation().sendStatus(0, Bundle().apply {
+            putString("lockout", "LOCKOUT_OK $phase remaining_ms=$remaining boot=$boot")
+        })
+        if (phase == "lockout-reboot") {
+            auth.clearLockout()
+            assertTrue(fixture.delete())
+        }
     }
 
     private suspend fun exerciseInternalStorage() {

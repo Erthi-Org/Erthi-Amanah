@@ -1,6 +1,9 @@
 package com.erthi.amanah.ui.viewmodel
 
+import android.os.SystemClock
 import com.erthi.amanah.data.security.CredentialMinimums
+import com.erthi.amanah.data.security.PinAttempt
+import com.erthi.amanah.data.security.SessionExpiry
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.erthi.amanah.data.security.AuthManager
@@ -16,6 +19,8 @@ import kotlinx.coroutines.sync.withLock
 import javax.inject.Inject
 import javax.crypto.Cipher
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import com.erthi.amanah.data.security.VaultCrypto
 
 sealed class AuthState {
@@ -33,6 +38,8 @@ class AuthViewModel @Inject constructor(
 ) : ViewModel() {
 
     private var lockGeneration = 0L
+    private val sessionExpiry = SessionExpiry(5 * 60_000L)
+    private var expiryCheck: Job? = null
     private val _isAuthenticated = MutableStateFlow(false)
     val isAuthenticated: StateFlow<Boolean> = _isAuthenticated
 
@@ -84,7 +91,7 @@ class AuthViewModel @Inject constructor(
             if (generation != lockGeneration) return@launch
             dismissPinUpgrade()
             vault.unlock(key)
-            _isAuthenticated.value = true
+            startAuthenticatedSession()
             onSuccess()
         }
     }
@@ -96,16 +103,8 @@ class AuthViewModel @Inject constructor(
         viewModelScope.launch {
             pinAttempts.withLock {
                 if (generation != lockGeneration || !_isAuthenticated.value) return@withLock
-                val changed = try {
-                    val remainingMs = authManager.remainingLockMs()
-                    if (remainingMs > 0) {
-                        onError("محاولات خاطئة كثيرة. انتظر ${(remainingMs + 999) / 1000} ثانية")
-                        return@withLock
-                    }
-                    if (generation != lockGeneration) return@withLock
-                    authManager.changePin(currentPin, pin).also {
-                        if (!it) authManager.recordFailedAttempt()
-                    }
+                val attempt = try {
+                    authManager.attemptPinChange(currentPin, pin)
                 } catch (e: CancellationException) {
                     throw e
                 } catch (_: Exception) {
@@ -113,11 +112,13 @@ class AuthViewModel @Inject constructor(
                     return@withLock
                 }
                 if (generation != lockGeneration) return@withLock
-                if (changed) {
-                    dismissPinUpgrade()
-                    onSuccess()
-                } else {
-                    onError("الرمز السري الحالي خاطئ")
+                when (attempt) {
+                    PinAttempt.Accepted -> {
+                        dismissPinUpgrade()
+                        onSuccess()
+                    }
+                    is PinAttempt.Locked -> onError(lockoutMessage(attempt.remainingMs))
+                    is PinAttempt.Rejected -> onError("الرمز السري الحالي خاطئ")
                 }
             }
         }
@@ -128,39 +129,47 @@ class AuthViewModel @Inject constructor(
         viewModelScope.launch {
             pinAttempts.withLock {
                 if (generation != lockGeneration || _isAuthenticated.value) return@withLock
-                val remainingMs = authManager.remainingLockMs()
-                if (remainingMs > 0) {
-                    val seconds = (remainingMs + 999) / 1000
-                    onError("محاولات خاطئة كثيرة. انتظر ${seconds} ثانية")
+                val attempt = try {
+                    authManager.attemptPin(pin)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                    onError("تعذر التحقق من الرمز السري، حاول مجدداً.")
                     return@withLock
                 }
-                if (authManager.verifyPin(pin)) {
-                    val key = try {
-                        authManager.unlockVaultWithPin(pin)
-                    } catch (e: CancellationException) {
-                        throw e
-                    } catch (_: Exception) {
-                        onError("تعذر فتح الخزنة. أعد المحاولة دون مسح البيانات.")
-                        return@withLock
+                when (attempt) {
+                    PinAttempt.Accepted -> {
+                        val key = try {
+                            authManager.unlockVaultWithPin(pin)
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (_: Exception) {
+                            onError("تعذر فتح الخزنة. أعد المحاولة دون مسح البيانات.")
+                            return@withLock
+                        }
+                        authManager.clearLockout()
+                        if (generation != lockGeneration) return@withLock
+                        vault.unlock(key)
+                        _suggestPinUpgrade.value = !CredentialMinimums.validNewPin(pin)
+                        startAuthenticatedSession()
+                        onSuccess()
                     }
-                    authManager.clearLockout()
-                    if (generation != lockGeneration) return@withLock
-                    vault.unlock(key)
-                    _suggestPinUpgrade.value = !CredentialMinimums.validNewPin(pin)
-                    _isAuthenticated.value = true
-                    onSuccess()
-                } else {
-                    val attempts = authManager.recordFailedAttempt()
-                    val message = when {
-                        attempts >= 10 -> "10 محاولات خاطئة. الرجاء الانتظار 5 دقائق"
-                        attempts >= 5 -> "محاولات خاطئة كثيرة. الرجاء الانتظار 30 ثانية"
-                        else -> "رمز سري خاطئ. تبقّت ${5 - attempts} محاولات"
+                    is PinAttempt.Locked -> onError(lockoutMessage(attempt.remainingMs))
+                    is PinAttempt.Rejected -> {
+                        val message = when {
+                            attempt.attempts >= 10 -> lockoutMessage(300_000)
+                            attempt.attempts >= 5 -> lockoutMessage(30_000)
+                            else -> "رمز سري خاطئ. تبقّت ${5 - attempt.attempts} محاولات"
+                        }
+                        onError(message)
                     }
-                    onError(message)
                 }
             }
         }
     }
+
+    private fun lockoutMessage(remainingMs: Long) =
+        "محاولات خاطئة كثيرة. انتظر ${(remainingMs + 999) / 1000} ثانية"
 
     private var preparingBiometric = false
     private var pendingBiometric: AuthManager.BiometricUnlock? = null
@@ -207,14 +216,35 @@ class AuthViewModel @Inject constructor(
                 }
                 if (generation != lockGeneration) return@withLock
                 if (prepared.legacy) vault.unlockLegacy() else vault.unlock(key)
-                _isAuthenticated.value = true
+                startAuthenticatedSession()
                 onSuccess()
             }
         }
     }
 
+    private fun startAuthenticatedSession() {
+        _isAuthenticated.value = true
+        sessionExpiry.start(SystemClock.elapsedRealtime())
+        expiryCheck?.cancel()
+        expiryCheck = viewModelScope.launch {
+            var remaining = sessionExpiry.remaining(SystemClock.elapsedRealtime())
+            while (remaining > 0L) {
+                delay(remaining)
+                remaining = sessionExpiry.remaining(SystemClock.elapsedRealtime())
+            }
+            lock()
+        }
+    }
+
+    fun onUserInteraction() {
+        if (_isAuthenticated.value && !sessionExpiry.renew(SystemClock.elapsedRealtime())) lock()
+    }
+
     fun lock() {
         lockGeneration++
+        expiryCheck?.cancel()
+        expiryCheck = null
+        sessionExpiry.clear()
         cancelBiometric()
         vault.lock()
         dismissPinUpgrade()

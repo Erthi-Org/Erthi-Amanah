@@ -9,11 +9,15 @@ import com.erthi.amanah.data.db.ErthiDatabase
 import com.erthi.amanah.data.db.entity.VaultItemEntity
 import com.erthi.amanah.data.security.AuthManager
 import com.erthi.amanah.data.security.CryptoManager
+import com.erthi.amanah.data.security.PinAttempt
 import com.erthi.amanah.data.security.VaultCrypto
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
@@ -43,6 +47,13 @@ class ChangePinTest {
             vault.unlock(auth.setPin(oldPin))
             db.vaultItemDao().insert(VaultItemEntity(serviceName = vault.encrypt("Fixture"), password = vault.encrypt(secret)))
             val originalCiphertext = db.vaultItemDao().getAllItems().first().single().password
+            val attempts = coroutineScope {
+                List(8) { async { auth.attemptPin("246813") } }.awaitAll()
+            }
+            assertEquals(5, attempts.count { it is PinAttempt.Rejected })
+            assertEquals(3, attempts.count { it is PinAttempt.Locked })
+            assertTrue(auth.attemptPinChange(oldPin, newPin) is PinAttempt.Locked)
+            auth.clearLockout()
             assertFalse(auth.changePin("246813", newPin))
             assertTrue(auth.verifyPin(oldPin))
             assertFalse(auth.verifyPin(newPin))

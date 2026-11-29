@@ -25,6 +25,12 @@ import android.util.Base64
 import javax.inject.Inject
 import javax.inject.Singleton
 
+internal sealed interface PinAttempt {
+    data object Accepted : PinAttempt
+    data class Rejected(val attempts: Int) : PinAttempt
+    data class Locked(val remainingMs: Long) : PinAttempt
+}
+
 @Singleton
 class AuthManager @Inject constructor(
     @ApplicationContext private val context: Context,
@@ -58,42 +64,70 @@ class AuthManager @Inject constructor(
     }
 
     suspend fun remainingLockMs(): Long {
-        var result = 0L
+        var remaining = 0L
+        dataStore.edit { remaining = it.refreshLockout() }
+        return remaining
+    }
+
+    private fun MutablePreferences.refreshLockout(): Long {
+        val boot = bootCount()
+        val now = SystemClock.elapsedRealtime()
+        val duration = this[KEY_LOCKOUT_DURATION] ?: 0L
+        val lockout = Lockout(this[KEY_LOCKOUT_BOOT] ?: -1, this[KEY_LOCKOUT_START] ?: 0L, duration)
+        val legacyDeadline = this[KEY_LEGACY_LOCKOUT] ?: 0L
+        remove(KEY_LEGACY_LOCKOUT)
+        val active = when {
+            legacyDeadline > 0L ->
+                Lockout(boot, now, Lockout.MAX_DURATION_MS).also { saveLockout(it) }
+            duration > 0 && lockout.needsRestart(boot, now) ->
+                lockout.copy(boot = boot, startedMs = now).also { saveLockout(it) }
+            else -> lockout
+        }
+        val remaining = active.remainingMs(now)
+        if (remaining == 0L) {
+            remove(KEY_LOCKOUT_DURATION)
+            remove(KEY_LOCKOUT_START)
+            remove(KEY_LOCKOUT_BOOT)
+        }
+        return remaining
+    }
+
+    suspend fun recordFailedAttempt(): Int {
+        var count = 0
+        dataStore.edit { count = it.recordFailedPin() }
+        return count
+    }
+
+    private fun MutablePreferences.recordFailedPin(): Int {
+        val count = ((this[KEY_FAILED_ATTEMPTS] ?: 0) + 1).coerceAtMost(10)
+        this[KEY_FAILED_ATTEMPTS] = count
+        val duration = Lockout.durationFor(count)
+        if (duration > 0) saveLockout(Lockout(bootCount(), SystemClock.elapsedRealtime(), duration))
+        return count
+    }
+
+    // Lockout checks and the failed-attempt counter share the DataStore transaction.
+    private suspend fun evaluatePin(
+        pin: String,
+        onAccepted: (MutablePreferences) -> Unit,
+    ): PinAttempt {
+        lateinit var result: PinAttempt
         dataStore.edit { prefs ->
-            val boot = bootCount()
-            val now = SystemClock.elapsedRealtime()
-            val duration = prefs[KEY_LOCKOUT_DURATION] ?: 0L
-            val lockout = Lockout(prefs[KEY_LOCKOUT_BOOT] ?: -1, prefs[KEY_LOCKOUT_START] ?: 0L, duration)
-            val legacyDeadline = prefs[KEY_LEGACY_LOCKOUT] ?: 0L
-            prefs.remove(KEY_LEGACY_LOCKOUT)
-            val active = when {
-                legacyDeadline > 0L ->
-                    Lockout(boot, now, Lockout.MAX_DURATION_MS).also { prefs.saveLockout(it) }
-                duration > 0 && lockout.needsRestart(boot, now) ->
-                    lockout.copy(boot = boot, startedMs = now).also { prefs.saveLockout(it) }
-                else -> lockout
-            }
-            result = active.remainingMs(now)
-            if (result == 0L) {
-                prefs.remove(KEY_LOCKOUT_DURATION)
-                prefs.remove(KEY_LOCKOUT_START)
-                prefs.remove(KEY_LOCKOUT_BOOT)
+            val remaining = prefs.refreshLockout()
+            result = when {
+                remaining > 0L -> PinAttempt.Locked(remaining)
+                !matchesPin(prefs, pin) -> PinAttempt.Rejected(prefs.recordFailedPin())
+                else -> {
+                    onAccepted(prefs)
+                    PinAttempt.Accepted
+                }
             }
         }
         return result
     }
 
-    suspend fun recordFailedAttempt(): Int {
-        var count = 0
-        dataStore.edit { prefs ->
-            count = ((prefs[KEY_FAILED_ATTEMPTS] ?: 0) + 1).coerceAtMost(10)
-            prefs[KEY_FAILED_ATTEMPTS] = count
-            val duration = Lockout.durationFor(count)
-            if (duration > 0) {
-                prefs.saveLockout(Lockout(bootCount(), SystemClock.elapsedRealtime(), duration))
-            }
-        }
-        return count
+    internal suspend fun attemptPin(pin: String): PinAttempt = withContext(Dispatchers.Default) {
+        evaluatePin(pin) { prefs -> upgradeLegacyPin(prefs, pin) }
     }
 
     suspend fun clearLockout() {
@@ -142,23 +176,23 @@ class AuthManager @Inject constructor(
         key
     }
 
-    internal suspend fun changePin(currentPin: String, newPin: String): Boolean = withContext(Dispatchers.IO) {
-        require(CredentialMinimums.validNewPin(newPin))
-        val key = checkNotNull(vault.activeKey()) { "Unlock before changing the PIN" }
-        var changed = false
-        dataStore.edit { prefs ->
-            if (!matchesPin(prefs, currentPin)) return@edit
-            val salt = PinHash.salt()
-            val envelope = vault.sealForPin(key, newPin)
-            val hash = PinHash.derive(newPin, salt, PinHash.PBKDF2)
-            check(vault.activeKey() === key) { "Vault session changed during re-authentication" }
-            prefs[KEY_VAULT_PIN] = envelope
-            prefs.writePin(salt, hash)
-            prefs.clearPinLockout()
-            changed = true
+    internal suspend fun changePin(currentPin: String, newPin: String): Boolean =
+        attemptPinChange(currentPin, newPin) == PinAttempt.Accepted
+
+    internal suspend fun attemptPinChange(currentPin: String, newPin: String): PinAttempt =
+        withContext(Dispatchers.IO) {
+            require(CredentialMinimums.validNewPin(newPin))
+            val key = checkNotNull(vault.activeKey()) { "Unlock before changing the PIN" }
+            evaluatePin(currentPin) { prefs ->
+                val salt = PinHash.salt()
+                val envelope = vault.sealForPin(key, newPin)
+                val hash = PinHash.derive(newPin, salt, PinHash.PBKDF2)
+                check(vault.activeKey() === key) { "Vault session changed during re-authentication" }
+                prefs[KEY_VAULT_PIN] = envelope
+                prefs.writePin(salt, hash)
+                prefs.clearPinLockout()
+            }
         }
-        changed
-    }
 
     internal suspend fun unlockVaultWithPin(pin: String): SecretKey = withContext(Dispatchers.IO) {
         lateinit var key: SecretKey
@@ -221,17 +255,21 @@ class AuthManager @Inject constructor(
     suspend fun verifyPin(pin: String): Boolean = withContext(Dispatchers.Default) {
         var verified = false
         dataStore.edit { prefs ->
-            val version = prefs[KEY_PIN_VERSION] ?: PinHash.LEGACY
             verified = matchesPin(prefs, pin)
-            if (verified && version == PinHash.LEGACY) {
-                val newSalt = PinHash.salt()
-                prefs.writePin(newSalt, PinHash.derive(pin, newSalt, PinHash.PBKDF2))
-            }
+            if (verified) upgradeLegacyPin(prefs, pin)
         }
         verified
     }
 
+    private fun upgradeLegacyPin(prefs: MutablePreferences, pin: String) {
+        if ((prefs[KEY_PIN_VERSION] ?: PinHash.LEGACY) == PinHash.LEGACY) {
+            val salt = PinHash.salt()
+            prefs.writePin(salt, PinHash.derive(pin, salt, PinHash.PBKDF2))
+        }
+    }
+
     private fun matchesPin(prefs: Preferences, pin: String): Boolean {
+        if (pin.length > 8) return false
         val salt = prefs[KEY_PIN_SALT]?.let(::decode) ?: return false
         val hash = prefs[KEY_PIN_HASH]?.let(::decode) ?: return false
         return PinHash.verify(pin, salt, hash, prefs[KEY_PIN_VERSION] ?: PinHash.LEGACY)

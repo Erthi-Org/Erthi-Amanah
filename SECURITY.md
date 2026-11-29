@@ -17,3 +17,5 @@ Cryptographic primitive tests, synthetic restore, and emulator Keystore evidence
 [Threat model and review scope](docs/ACCEPTANCE.md) · [Backup formats](docs/BACKUP-FORMAT.md) · [Privacy draft](PRIVACY.md)
 
 Report a vulnerability through GitHub's security reporting controls where available, or contact ERTHI privately. Include the affected version and synthetic evidence. [Project](https://github.com/Erthi-Org/Erthi-Amanah)
+
+PIN attempts for unlock, PIN change and protected will preferences share one persisted rate-limit transaction. The foreground vault locks after five minutes without user interaction, using Android elapsed time. Background and screen-off lock paths still apply. The disposable Android lab moves wall time in both directions, starts a new process and reboots to exercise persistence.
