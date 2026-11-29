@@ -440,12 +440,16 @@ class BackupViewModel @Inject constructor(
     ): String {
         return JSONObject().apply {
             put("version", 3)
-            if (portable) put("portableDocumentsPlaintext", true)
+            if (portable) {
+                put("portableDocumentsPlaintext", true)
+                put("portableWillContentPlaintext", true)
+            }
             put("appName", "وصيتي")
             put("exportDate", System.currentTimeMillis())
             put("wills", JSONArray(wills.mapIndexed { i, w ->
                 JSONObject().apply {
-                    put("title", w.title); put("content", w.content)
+                    put("title", w.title)
+                    put("content", if (portable) w.content.dec() else w.content)
                     put("isDraft", w.isDraft); put("updatedAt", w.updatedAt)
                     put("createdAt", w.createdAt); put("legalDisclaimer", w.legalDisclaimer)
                     w.audioPath?.let { path ->
@@ -904,7 +908,9 @@ class BackupViewModel @Inject constructor(
                         vaultItemDao.deleteAll()
                         val willsArr = metaJson.getJSONArray("wills")
                         val docsArr = metaJson.getJSONArray("documents")
-                        restoreWillsFromStaged(willsArr, stagedFiles, reEncrypt)
+                        restoreWillsFromStaged(
+                            willsArr, reEncrypt, metaJson.optBoolean("portableWillContentPlaintext", false),
+                        )
                         restoreDebts(metaJson, reEncrypt)
                         restoreAssets(metaJson, reEncrypt)
                         restoreEntrusted(metaJson, reEncrypt)
@@ -1012,7 +1018,7 @@ class BackupViewModel @Inject constructor(
     // ── Restore DB rows ───────────────────────────────────────────────────
 
     private suspend fun restoreWillsFromStaged(
-        arr: JSONArray, staged: List<StagedFile>, reEncrypt: Boolean,
+        arr: JSONArray, reEncrypt: Boolean, declaredPlaintext: Boolean,
     ) {
         val audioDir = File(context.filesDir, "audio_wills")
         val videoDir = File(context.filesDir, "video_wills")
@@ -1041,8 +1047,23 @@ class BackupViewModel @Inject constructor(
                 }
                 else -> null
             }
+            val archivedContent = w.getString("content")
+            val content = when {
+                !reEncrypt -> archivedContent
+                declaredPlaintext -> archivedContent.enc()
+                else -> {
+                    val plaintext = try {
+                        archivedContent.dec()
+                    } catch (e: java.security.GeneralSecurityException) {
+                        throw IllegalArgumentException(
+                            "تعذّر فتح نص وصية في النسخة القديمة. أعد تصدير النسخة من الجهاز الأصلي.", e,
+                        )
+                    }
+                    plaintext.enc()
+                }
+            }
             willDao.insertWill(WillEntity(
-                title = w.getString("title"), content = w.getString("content"),
+                title = w.getString("title"), content = content,
                 audioPath = restoredAudioPath, videoPath = restoredVideoPath,
                 isDraft = w.optBoolean("isDraft", true),
                 legalDisclaimer = w.optBoolean("legalDisclaimer", false),
