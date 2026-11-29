@@ -92,8 +92,9 @@ kapt {
     }
 }
 
-// Make exported Room schemas available to instrumentation tests via MigrationTestHelper
-android.sourceSets.getByName("androidTest").assets.srcDir("$projectDir/schemas")
+if (providers.gradleProperty("installedUpgradeTest").orNull == "true") {
+    android.sourceSets.getByName("androidTest").java.srcDir("src/androidUpgradeTest/java")
+}
 
 dependencies {
     implementation(libs.androidx.core.ktx)
