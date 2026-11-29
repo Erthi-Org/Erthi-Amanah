@@ -72,12 +72,15 @@ class DatabaseMigrationTest {
         )
 
     private fun openAtCurrentVersion(name: String, verify: (SupportSQLiteDatabase) -> Unit) {
-        Room.databaseBuilder(context, ErthiDatabase::class.java, name)
+        val database = Room.databaseBuilder(context, ErthiDatabase::class.java, name)
             .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
-            .build().use { database ->
-                // Opening through Room validates the migrated schema against the generated implementation.
-                verify(database.openHelper.writableDatabase)
-            }
+            .build()
+        try {
+            // Opening through Room validates the migrated schema against the generated implementation.
+            verify(database.openHelper.writableDatabase)
+        } finally {
+            database.close()
+        }
     }
 
     // ── V1 → V2 ──────────────────────────────────────────────────────────────
