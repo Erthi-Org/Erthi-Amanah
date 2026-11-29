@@ -22,6 +22,7 @@ import com.erthi.amanah.data.db.dao.RestoreJournalDao
 import com.erthi.amanah.data.db.entity.RestoreJournalEntity
 import com.erthi.amanah.data.security.CryptoManager
 import com.erthi.amanah.data.security.DocumentEncryption
+import com.erthi.amanah.data.security.LegacyDocumentKeyException
 import com.erthi.amanah.data.security.VaultCrypto
 import com.google.android.gms.auth.api.signin.GoogleSignInAccount
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -43,10 +44,11 @@ import org.json.JSONObject
 import java.io.DataInputStream
 import java.io.DataOutputStream
 import java.io.File
-import java.io.FileInputStream
-import java.io.FileOutputStream
+import java.io.FileNotFoundException
+import java.io.IOException
 import java.nio.file.Files
 import java.nio.file.LinkOption.NOFOLLOW_LINKS
+import java.security.GeneralSecurityException
 import java.security.SecureRandom
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -177,18 +179,14 @@ class BackupViewModel @Inject constructor(
         viewModelScope.launch {
             _state.value = BackupState.InProgress
             try {
-                val tmpFile = File(context.cacheDir, "bak4_tmp_${System.currentTimeMillis()}")
-                try {
-                    withContext(Dispatchers.IO) { buildDeviceStreamingArchive(tmpFile) }
-                    context.contentResolver.openOutputStream(uri)
-                        ?.use { tmpFile.inputStream().copyTo(it) }
-                        ?: throw IllegalStateException("تعذر فتح ملف النسخة للكتابة")
-                    _state.value = BackupState.Success("✅ تم تصدير النسخة بنجاح — ${tmpFile.length() / 1024} كيلوبايت")
-                } finally {
-                    tmpFile.delete()
-                }
-            } catch (e: Exception) {
-                _state.value = BackupState.Error("❌ فشل التصدير: ${e.localizedMessage}")
+                val size = exportToDocument(uri, ::buildDeviceStreamingArchive)
+                _state.value = BackupState.Success("✅ تم تصدير النسخة بنجاح — ${size / 1024} كيلوبايت")
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: IllegalArgumentException) {
+                _state.value = BackupState.Error("❌ ${e.message}")
+            } catch (_: Exception) {
+                _state.value = BackupState.Error(ERROR_EXPORT_DOCUMENT)
             }
         }
     }
@@ -201,23 +199,47 @@ class BackupViewModel @Inject constructor(
         viewModelScope.launch {
             _state.value = BackupState.InProgress
             try {
-                val salt = ByteArray(32).also { SecureRandom().nextBytes(it) }
-                val key = BackupCrypto.pbkdf2Key(passphrase, salt)
-                val tmpFile = File(context.cacheDir, "portable_backup_${System.currentTimeMillis()}")
-                try {
-                    withContext(Dispatchers.IO) { buildPortableStreamingArchive(key, salt, tmpFile) }
-                    context.contentResolver.openOutputStream(uri)
-                        ?.use { tmpFile.inputStream().copyTo(it) }
-                        ?: throw IllegalStateException("تعذر فتح ملف النسخة للكتابة")
-                    _state.value = BackupState.Success("✅ تم تصدير النسخة المحمولة — ${tmpFile.length() / 1024} كيلوبايت")
-                } finally {
-                    tmpFile.delete()
+                val size = exportToDocument(uri) { file ->
+                    val salt = ByteArray(32).also { SecureRandom().nextBytes(it) }
+                    val key = BackupCrypto.pbkdf2Key(passphrase, salt)
+                    buildPortableStreamingArchive(key, salt, file)
                 }
-            } catch (e: Exception) {
-                _state.value = BackupState.Error("❌ فشل التصدير المحمول: ${e.localizedMessage}")
+                _state.value = BackupState.Success("✅ تم تصدير النسخة المحمولة — ${size / 1024} كيلوبايت")
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: IllegalArgumentException) {
+                _state.value = BackupState.Error("❌ ${e.message}")
+            } catch (_: Exception) {
+                _state.value = BackupState.Error(ERROR_EXPORT_DOCUMENT)
             }
         }
     }
+
+    private suspend fun exportToDocument(uri: Uri, build: suspend (File) -> Unit): Long =
+        withContext(Dispatchers.IO) {
+            val archive = File.createTempFile("encrypted-backup-", ".tmp", context.cacheDir)
+            try {
+                build(archive)
+                val job = currentCoroutineContext()
+                job.ensureActive()
+                val output = context.contentResolver.openOutputStream(uri, "wt")
+                    ?: throw IOException("Document provider returned no output stream")
+                output.use {
+                    archive.inputStream().use { input ->
+                        val buffer = ByteArray(STREAM_COPY_BUF)
+                        while (true) {
+                            job.ensureActive()
+                            val count = input.read(buffer)
+                            if (count == -1) break
+                            it.write(buffer, 0, count)
+                        }
+                    }
+                }
+                archive.length()
+            } finally {
+                archive.delete()
+            }
+        }
 
     fun exportDriveBackup(passphrase: String) {
         if (!CredentialMinimums.validNewBackupPassphrase(passphrase)) {
@@ -286,8 +308,14 @@ class BackupViewModel @Inject constructor(
                 throw e
             } catch (e: IllegalArgumentException) {
                 _state.value = BackupState.Error("❌ ${e.message}")
-            } catch (_: Exception) {
+            } catch (_: GeneralSecurityException) {
                 _state.value = BackupState.Error(ERROR_CROSS_DEVICE_RESTORE)
+            } catch (_: SecurityException) {
+                _state.value = BackupState.Error(ERROR_IMPORT_DOCUMENT)
+            } catch (_: FileNotFoundException) {
+                _state.value = BackupState.Error(ERROR_IMPORT_DOCUMENT)
+            } catch (_: Exception) {
+                _state.value = BackupState.Error(ERROR_RESTORE)
             }
         }
     }
@@ -323,8 +351,14 @@ class BackupViewModel @Inject constructor(
                 throw e
             } catch (e: IllegalArgumentException) {
                 _state.value = BackupState.Error("❌ ${e.message}")
-            } catch (e: Exception) {
-                _state.value = BackupState.Error("❌ فشل الاستعادة المحمولة: ${e.localizedMessage}")
+            } catch (_: SecurityException) {
+                _state.value = BackupState.Error(ERROR_IMPORT_DOCUMENT)
+            } catch (_: FileNotFoundException) {
+                _state.value = BackupState.Error(ERROR_IMPORT_DOCUMENT)
+            } catch (e: LegacyDocumentKeyException) {
+                _state.value = BackupState.Error(requireNotNull(e.message))
+            } catch (_: Exception) {
+                _state.value = BackupState.Error(ERROR_RESTORE)
             }
         }
     }
@@ -863,12 +897,12 @@ class BackupViewModel @Inject constructor(
             val videoFid = w.optString("videoFileId", "")
             if (audioFid.isNotEmpty()) {
                 val stagedAudio = stagedByFileId[audioFid]
-                    ?: throw IllegalStateException("ملف الصوت مرجعه في البيانات لكنه غائب من الأرشيف: $audioFid")
+                    ?: throw IllegalArgumentException("ملف صوت مشار إليه غير موجود في الأرشيف")
                 stagedFiles.add(StagedFile(stagedAudio, File(audioDir, "$audioFid.wasi_audio")))
             }
             if (videoFid.isNotEmpty()) {
                 val stagedVideo = stagedByFileId[videoFid]
-                    ?: throw IllegalStateException("ملف الفيديو مرجعه في البيانات لكنه غائب من الأرشيف: $videoFid")
+                    ?: throw IllegalArgumentException("ملف فيديو مشار إليه غير موجود في الأرشيف")
                 stagedFiles.add(StagedFile(stagedVideo, File(videoDir, "$videoFid.wasi_video")))
             }
         }
@@ -881,7 +915,7 @@ class BackupViewModel @Inject constructor(
             if (fid.isNotEmpty()) {
                 validateFileId(fileName)
                 val stagedDoc = stagedByFileId[fid]
-                    ?: throw IllegalStateException("ملف المستند مرجعه في البيانات لكنه غائب من الأرشيف: $fid")
+                    ?: throw IllegalArgumentException("مستند مشار إليه غير موجود في الأرشيف")
                 stagedFiles.add(StagedFile(stagedDoc, File(docsDir, fileName)))
             }
         }
@@ -1341,7 +1375,7 @@ class BackupViewModel @Inject constructor(
     private fun validateFileId(id: String) {
         require(id.length <= MAX_FILE_ID_LEN) { "معرف الملف طويل جداً" }
         require(!id.contains('/') && !id.contains('\\') && !id.contains("..")) {
-            "معرف الملف يحتوي على محارف غير مسموح بها: $id"
+            "معرف الملف يحتوي على محارف غير مسموح بها"
         }
         require(id.none { it < ' ' }) { "معرف الملف يحتوي على محارف تحكم" }
     }
@@ -1364,6 +1398,10 @@ class BackupViewModel @Inject constructor(
     private enum class MediaType { AUDIO, VIDEO, DOCUMENT }
 
     companion object {
+        internal const val ERROR_IMPORT_DOCUMENT = "❌ تعذّرت قراءة الملف. تحقق من صلاحية الوصول واختره مجدداً."
+        private const val ERROR_EXPORT_DOCUMENT = "❌ تعذّرت كتابة النسخة. تحقق من مساحة التخزين والوجهة."
+        private const val ERROR_RESTORE = "❌ تعذّرت الاستعادة. تحقق من سلامة الملف ومساحة التخزين."
+
         /** Shown when a device-bound (BAK4) archive is opened on a different device. */
         internal const val ERROR_CROSS_DEVICE_RESTORE =
             "❌ تعذّر فك تشفير النسخة — هذا الملف مخصص لجهاز آخر."

@@ -2,11 +2,14 @@ package com.erthi.amanah
 
 import android.content.Context
 import android.net.Uri
+import androidx.core.content.FileProvider
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.erthi.amanah.data.backup.BackupCrypto
 import com.erthi.amanah.data.backup.DriveBackupManager
 import com.erthi.amanah.data.db.ErthiDatabase
+import com.erthi.amanah.data.db.entity.DocumentEntity
 import com.erthi.amanah.data.db.entity.WillEntity
 import com.erthi.amanah.data.security.CryptoManager
 import com.erthi.amanah.data.security.VaultCrypto
@@ -18,6 +21,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
+import org.json.JSONArray
+import org.json.JSONObject
 import org.junit.After
 import org.junit.Assert.*
 import org.junit.Before
@@ -26,6 +31,9 @@ import org.junit.runner.RunWith
 import java.io.ByteArrayOutputStream
 import java.io.DataOutputStream
 import java.io.File
+import java.security.SecureRandom
+import javax.crypto.KeyGenerator
+import javax.crypto.spec.SecretKeySpec
 
 /**
  * Instrumented test for P0-3: when a device-bound (BAK4) backup is opened on a
@@ -45,6 +53,7 @@ class CrossDeviceRestoreMessageTest {
     private lateinit var context: Context
     private lateinit var db: ErthiDatabase
     private lateinit var viewModel: BackupViewModel
+    private lateinit var crypto: CryptoManager
     private lateinit var tempArchive: File
 
     @Before
@@ -53,7 +62,7 @@ class CrossDeviceRestoreMessageTest {
         db = Room.inMemoryDatabaseBuilder(context, ErthiDatabase::class.java)
             .allowMainThreadQueries()
             .build()
-        val crypto = CryptoManager()
+        crypto = CryptoManager()
         val drive = DriveBackupManager(context)
         viewModel = BackupViewModel(
             context = context,
@@ -76,7 +85,7 @@ class CrossDeviceRestoreMessageTest {
     @After
     fun tearDown() {
         db.close()
-        tempArchive.delete()
+        if (::tempArchive.isInitialized) tempArchive.delete()
     }
 
     @Test
@@ -133,6 +142,121 @@ class CrossDeviceRestoreMessageTest {
         )
 
         scope.cancel()
+    }
+
+    @Test
+    fun documentProviderExportAndMissingSourceLeaveOriginalRowsIntact() {
+        val title = "Synthetic provider fixture"
+        val passphrase = "synthetic-provider-passphrase"
+        runBlocking { db.willDao().insertWill(WillEntity(title = title, content = title)) }
+        tempArchive = File.createTempFile("provider-backup-", ".wasi", context.cacheDir)
+        val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", tempArchive)
+        assertEquals("content", uri.scheme)
+
+        viewModel.exportPortableBackup(uri, passphrase)
+        val exported = runBlocking {
+            withTimeout(30_000) { viewModel.state.first { it is BackupState.Success || it is BackupState.Error } }
+        }
+        assertTrue(exported.toString(), exported is BackupState.Success)
+        assertTrue(tempArchive.length() > 0)
+        assertTrue(tempArchive.delete())
+
+        viewModel.clearState()
+        viewModel.importPortableBackup(uri, passphrase)
+        val restore = runBlocking {
+            withTimeout(10_000) { viewModel.state.first { it is BackupState.Success || it is BackupState.Error } }
+        }
+        assertEquals(BackupState.Error(BackupViewModel.ERROR_IMPORT_DOCUMENT), restore)
+        assertEquals(title, runBlocking { db.willDao().getAllWills().first().single().title })
+        assertNull(runBlocking { db.restoreJournalDao().getPendingJournal() })
+    }
+
+    @Test
+    fun legacyBak3AttachmentMustAuthenticateBeforeReplacingData() = runBlocking {
+        val canary = "Synthetic original will"
+        db.willDao().insertWill(WillEntity(title = canary, content = canary))
+        tempArchive = File.createTempFile("legacy-bak3-", ".wasi", context.cacheDir)
+        val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", tempArchive)
+        val passphrase = "synthetic-legacy-archive-passphrase"
+        val content = "Synthetic legacy document".encodeToByteArray()
+        val header = "WASI_DOC".encodeToByteArray()
+        val validDocument = header + crypto.encrypt(content).toByteArray()
+        val unavailableKey = KeyGenerator.getInstance("AES").apply { init(256) }.generateKey()
+        val (foreignIv, foreignCiphertext) =
+            BackupCrypto.encrypt(SecretKeySpec(unavailableKey.encoded, "AES"), content)
+        val foreignDocument = header + foreignIv + foreignCiphertext
+        val damagedDocument = validDocument.copyOf().apply {
+            this[lastIndex] = (last().toInt() xor 1).toByte()
+        }
+
+        for (bytes in listOf(foreignDocument, damagedDocument)) {
+            writeLegacyBak3(passphrase, bytes)
+            viewModel.clearState()
+            viewModel.importPortableBackup(uri, passphrase)
+            val result = withTimeout(30_000) {
+                viewModel.state.first { it is BackupState.Success || it is BackupState.Error }
+            }
+            assertTrue(result.toString(), result is BackupState.Error)
+            assertTrue((result as BackupState.Error).message.contains("الجهاز الأصلي"))
+            assertEquals(canary, db.willDao().getAllWills().first().single().title)
+            assertTrue(db.documentDao().getAllDocuments().first().isEmpty())
+            assertNull(db.restoreJournalDao().getPendingJournal())
+        }
+
+        writeLegacyBak3(passphrase, validDocument)
+        viewModel.clearState()
+        viewModel.importPortableBackup(uri, passphrase)
+        val result = withTimeout(30_000) {
+            viewModel.state.first { it is BackupState.Success || it is BackupState.Error }
+        }
+        assertTrue(result.toString(), result is BackupState.Success)
+        assertTrue(db.willDao().getAllWills().first().isEmpty())
+        val document: DocumentEntity = db.documentDao().getAllDocuments().first().single()
+        val restored = File(document.filePath)
+        try {
+            val envelope = restored.readBytes()
+            assertArrayEquals(header, envelope.copyOfRange(0, header.size))
+            assertArrayEquals(
+                content,
+                crypto.decrypt(CryptoManager.EncryptedData.fromByteArray(envelope.copyOfRange(header.size, envelope.size))),
+            )
+        } finally {
+            restored.delete()
+        }
+    }
+
+    // Matches the legacy writer at 2ff3f1d, which wrapped existing device-encrypted document bytes.
+    private fun writeLegacyBak3(passphrase: String, document: ByteArray) {
+        val salt = ByteArray(32).also { SecureRandom().nextBytes(it) }
+        val key = BackupCrypto.pbkdf2Key(passphrase, salt)
+        val metadata = JSONObject().apply {
+            put("version", 3)
+            for (keyName in listOf("wills", "debts", "assets", "entrusted", "beneficiaries", "digitalAccounts", "vaultItems")) {
+                put(keyName, JSONArray())
+            }
+            put("documents", JSONArray().put(JSONObject().apply {
+                put("title", "Synthetic legacy document")
+                put("fileName", "legacy.wasi_doc")
+                put("fileId", "doc_0")
+            }))
+        }
+        val (metaIv, metaCiphertext) = BackupCrypto.encrypt(key, metadata.toString().encodeToByteArray())
+        val (documentIv, documentCiphertext) = BackupCrypto.encrypt(key, document)
+        val id = "doc_0".encodeToByteArray()
+        DataOutputStream(tempArchive.outputStream().buffered()).use { out ->
+            out.write("WASI_BAK3".encodeToByteArray())
+            out.write(salt)
+            out.write(metaIv)
+            out.writeInt(metaCiphertext.size)
+            out.write(metaCiphertext)
+            out.writeInt(1)
+            out.writeShort(id.size)
+            out.write(id)
+            out.writeInt(1)
+            out.write(documentIv)
+            out.writeInt(documentCiphertext.size)
+            out.write(documentCiphertext)
+        }
     }
 
     // ── Helpers ──────────────────────────────────────────────────────────────

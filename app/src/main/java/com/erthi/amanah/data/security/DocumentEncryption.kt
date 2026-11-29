@@ -9,6 +9,8 @@ import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
 
 internal class DocumentTooLargeException : IOException()
+internal class LegacyDocumentKeyException(cause: GeneralSecurityException) :
+    IOException("تعذّر فتح مستند النسخة القديمة. أعد تصدير النسخة من الجهاز الأصلي.", cause)
 
 internal object DocumentEncryption {
     const val MAX_BYTES = 50L * 1024 * 1024
@@ -33,7 +35,7 @@ internal object DocumentEncryption {
             cipher.init(Cipher.DECRYPT_MODE, key, GCMParameterSpec(TAG_BYTES * 8, data, magic.size, IV_BYTES))
             cipher.doFinal(data, offset, data.size - offset)
         } catch (e: GeneralSecurityException) {
-            throw IOException("تعذّر فتح مستند النسخة القديمة. أعد تصدير النسخة من الجهاز الأصلي.", e)
+            throw LegacyDocumentKeyException(e)
         }
         try {
             write(plaintext.inputStream(), output, key)

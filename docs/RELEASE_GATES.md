@@ -9,7 +9,7 @@ The development candidate is reviewed in [PR #4](https://github.com/Erthi-Org/Er
 - The stable Debug-signed test APK runs only inside the job. Published evidence contains verification logs and the ordinary Debug artifact. Production signing uses its own approval and certificate.
 - New restore sessions use unique attachment destinations. Room changes and journal removal commit together after attachment placement and directory sync. If interrupted before that commit, recovery validates all destinations, then removes only incoming files owned by that session. Existing post-commit journals still use the original replay path. Malformed metadata and unexpected file content retain the journal for investigation.
 
-- New portable exports use BAK5. Check wrong-passphrase, footer tampering, truncation, trailing bytes and successful import across independent Keystores. Historical archive fixtures and provider-side interrupted publication remain open for W03 and W04.
+- New portable exports use BAK5. Check wrong-passphrase, footer tampering, truncation, trailing bytes and successful import across independent Keystores. A synthetic BAK3 fixture derived from the checked-in historical writer exercises valid legacy attachments, damage and unavailable keys through an Android FileProvider. Acceptance still requires the resulting Android run, other historical fixtures, and provider-side interruption testing for W03.
 
 ## Open acceptance criteria
 
@@ -17,7 +17,7 @@ The development candidate is reviewed in [PR #4](https://github.com/Erthi-Org/Er
 | --- | --- |
 | Historical installation on hardware | Upgrade a retained distribution-signed installation to a higher versionCode with synthetic records and existing schema/PIN history. Record both package IDs, version codes and certificates. Test relaunch and reboot. |
 | Independent restore | Repeat the verified two-emulator scenario on physical devices with real document providers. Exercise old exports on the original Keystore and verify safe rejection when a required key is unavailable. |
-| Recovery | Kill the process during staging, after journal insertion, between attachment moves and on either side of the Room commit. Reopen and compare database values and attachment digests against the original or restored fixture as appropriate. Repeat with actual storage exhaustion, provider revocation and reboot. Fixture tests alone leave W06 and W07 Partial. |
+| Recovery | Kill the process during staging, after journal insertion, between attachment moves and on either side of the Room commit. Reopen and compare database values and attachment digests against the original or restored fixture as appropriate. Repeat with actual storage exhaustion, provider revocation and reboot. The Android suite exercises a missing source through FileProvider. Actual URI grant revocation, out-of-space, and process-kill and reboot acceptance remain open for W06 and W07. |
 | Authentication | Validate enrolled biometrics, enrollment changes, key invalidation, PIN fallback and lockout after real reboot on hardware. |
 | Accessibility and performance | Run TalkBack, Switch Access, keyboard, large fonts and protected semantics checks on devices. Capture comparable startup, memory, frame and backup timing. |
 | Cloud | Provider-specific OAuth, revocation, quota and retry acceptance requires approved accounts and fixtures. |
