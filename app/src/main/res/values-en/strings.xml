@@ -187,4 +187,6 @@
     <string name="vault_show_password">Show password</string>
     <string name="vault_hide_password">Hide password</string>
     <string name="vault_copy_password">Copy password temporarily</string>
+    <string name="vault_generate_password">Generate password</string>
+    <string name="backup_key_scope">A device-bound backup requires this installation’s keys. Keep the portable backup passphrase to restore it on another device.</string>
 </resources>

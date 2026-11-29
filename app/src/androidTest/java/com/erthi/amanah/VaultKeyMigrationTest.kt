@@ -6,6 +6,8 @@ import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.erthi.amanah.data.db.ErthiDatabase
+import com.erthi.amanah.data.db.dao.VaultEditableFields
+import com.erthi.amanah.data.db.entity.VaultCategory
 import com.erthi.amanah.data.db.entity.VaultItemEntity
 import com.erthi.amanah.data.security.CryptoManager
 import com.erthi.amanah.data.security.VaultCrypto
@@ -18,6 +20,43 @@ import org.junit.runner.RunWith
 
 @RunWith(AndroidJUnit4::class)
 class VaultKeyMigrationTest {
+    @Test fun editingVaultEntryPreservesImportedMetadata() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val db = Room.inMemoryDatabaseBuilder(context, ErthiDatabase::class.java).build()
+        try {
+            val dao = db.vaultItemDao()
+            val original = VaultItemEntity(
+                serviceName = "old encrypted name",
+                password = "old encrypted password",
+                accountIdentifier = "encrypted identifier",
+                recoveryEmail = "encrypted recovery email",
+                recoveryPhone = "encrypted recovery phone",
+                recoveryCodes = "encrypted recovery codes",
+                createdAt = 100L,
+                updatedAt = 200L,
+            )
+            val id = dao.insert(original)
+            dao.updateEditableFields(
+                VaultEditableFields(
+                    id = id, serviceName = "new encrypted name", category = VaultCategory.APP,
+                    websiteUrl = null, username = null, email = null, password = "new encrypted password",
+                    notes = null, updatedAt = 300L,
+                ),
+            )
+            assertEquals(
+                original.copy(
+                    id = id, serviceName = "new encrypted name", category = VaultCategory.APP,
+                    password = "new encrypted password", updatedAt = 300L,
+                ),
+                dao.getById(id),
+            )
+            dao.delete(original.copy(id = id))
+            assertEquals(0, dao.count())
+        } finally {
+            db.close()
+        }
+    }
+
     @Test fun pinEnvelopeSurvivesRestartAndMigrationIsIdempotent() = runBlocking {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val db = Room.inMemoryDatabaseBuilder(context, ErthiDatabase::class.java).build()

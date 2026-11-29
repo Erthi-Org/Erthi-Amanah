@@ -1,5 +1,6 @@
 package com.erthi.amanah.ui.viewmodel
 
+import com.erthi.amanah.BuildConfig
 import com.erthi.amanah.data.security.CredentialMinimums
 import android.content.Context
 import android.content.Intent
@@ -114,7 +115,9 @@ class BackupViewModel @Inject constructor(
     private val _driveState = MutableStateFlow<DriveState>(DriveState.Idle)
     val driveState: StateFlow<DriveState> = _driveState.asStateFlow()
 
-    private val _driveAccount = MutableStateFlow<GoogleSignInAccount?>(driveManager.getSignedInAccount())
+    private val _driveAccount = MutableStateFlow<GoogleSignInAccount?>(
+        if (BuildConfig.DIRECT_DRIVE_ENABLED) driveManager.getSignedInAccount() else null,
+    )
     val driveAccount: StateFlow<GoogleSignInAccount?> = _driveAccount.asStateFlow()
 
     private val _driveBackups = MutableStateFlow<List<DriveBackupFile>>(emptyList())
@@ -122,9 +125,13 @@ class BackupViewModel @Inject constructor(
 
     // ── Drive ─────────────────────────────────────────────────────────────
 
-    fun driveSignInIntent(): Intent = driveManager.buildSignInIntent()
+    fun driveSignInIntent(): Intent {
+        check(BuildConfig.DIRECT_DRIVE_ENABLED)
+        return driveManager.buildSignInIntent()
+    }
 
     fun handleDriveSignInResult(data: Intent?) {
+        if (!BuildConfig.DIRECT_DRIVE_ENABLED) return
         val account = driveManager.handleSignInResult(data)
         _driveAccount.value = account
         if (account != null && driveManager.hasRequiredScopes()) {
@@ -137,6 +144,7 @@ class BackupViewModel @Inject constructor(
     }
 
     fun driveSignOut() {
+        if (!BuildConfig.DIRECT_DRIVE_ENABLED) return
         viewModelScope.launch {
             driveManager.signOut()
             _driveAccount.value = null
@@ -146,6 +154,7 @@ class BackupViewModel @Inject constructor(
     }
 
     fun loadDriveBackups() {
+        if (!BuildConfig.DIRECT_DRIVE_ENABLED) return
         viewModelScope.launch {
             _driveState.value = DriveState.InProgress
             try {
@@ -161,6 +170,7 @@ class BackupViewModel @Inject constructor(
     fun clearState() { _state.value = BackupState.Idle }
 
     fun deleteDriveBackup(fileId: String) {
+        if (!BuildConfig.DIRECT_DRIVE_ENABLED) return
         viewModelScope.launch {
             _driveState.value = DriveState.InProgress
             try {
@@ -250,6 +260,7 @@ class BackupViewModel @Inject constructor(
     }
 
     fun exportDriveBackup(passphrase: String) {
+        if (!BuildConfig.DIRECT_DRIVE_ENABLED) return
         if (!CredentialMinimums.validNewBackupPassphrase(passphrase)) {
             _driveState.value = DriveState.Error("كلمة المرور يجب أن تكون 12 حرفاً على الأقل")
             return
@@ -360,6 +371,7 @@ class BackupViewModel @Inject constructor(
     }
 
     fun importDriveBackup(fileId: String, passphrase: String) {
+        if (!BuildConfig.DIRECT_DRIVE_ENABLED) return
         viewModelScope.launch {
             _driveState.value = DriveState.InProgress
             try {
@@ -713,6 +725,7 @@ class BackupViewModel @Inject constructor(
             val seenIds = mutableSetOf<String>()
             val stagedByFileId = mutableMapOf<String, File>()
             repeat(fileCount) {
+                cancellation.check()
                 val idLen = din.readUnsignedShort()
                 require(idLen in 1..MAX_FILE_ID_LEN) { "طول معرف الملف غير صالح: $idLen" }
                 val idBytes = ByteArray(idLen); din.readFully(idBytes)
@@ -721,15 +734,21 @@ class BackupViewModel @Inject constructor(
                 require(seenIds.add(fileId)) { "معرف ملف مكرر في النسخة: $fileId" }
                 val stagingFile = File(stagingDir, fileId)
                 stageFileFromDeviceArchive(
-                    din, stagingFile, fileId.startsWith("doc_"),
+                    din, stagingFile, fileId.startsWith("doc_"), cancellation,
                 )
                 stagedByFileId[fileId] = stagingFile
             }
             require(din.read() == -1) { "Trailing archive data" }
             buildStagedFilesFromStreamingMetadata(metaJson, stagedByFileId, stagedFiles)
             require(stagedFiles.size == fileCount) { "ملفات الأرشيف لا تطابق بياناته الوصفية" }
-            val documents = File(context.filesDir, "documents")
-            stagedFiles.filter { it.final.parentFile == documents }.forEach(::validateStagedDeviceDocument)
+            for (file in stagedFiles) {
+                cancellation.check()
+                when (file.final.parentFile?.name) {
+                    "documents" -> validateStagedDeviceDocument(file)
+                    "audio_wills" -> validateStagedDeviceMedia(file.staged, audio = true, cancellation = cancellation)
+                    "video_wills" -> validateStagedDeviceMedia(file.staged, audio = false, cancellation = cancellation)
+                }
+            }
             journalOwned = true
             restoreAllStagedWithJournal(metaJson, sessionId, stagingDir, stagedFiles, reEncrypt = false, cancellation = cancellation)
         } catch (e: Exception) {
@@ -740,12 +759,15 @@ class BackupViewModel @Inject constructor(
         }
     }
 
-    private fun stageFileFromDeviceArchive(din: DataInputStream, stagingFile: File, isDocument: Boolean) {
+    private fun stageFileFromDeviceArchive(
+        din: DataInputStream, stagingFile: File, isDocument: Boolean, cancellation: RestoreCancellation,
+    ) {
         val chunkCount = din.readInt()
         require(chunkCount in 1..MAX_CHUNK_COUNT) { "عدد الأجزاء غير صالح: $chunkCount" }
         var total = 0L
         stagingFile.outputStream().buffered().use { out ->
             repeat(chunkCount) {
+                cancellation.check()
                 val rawLen = din.readInt()
                 require(rawLen in 0..MAX_CHUNK_BYTES) { "حجم الجزء غير صالح: $rawLen" }
                 total += rawLen
@@ -755,6 +777,40 @@ class BackupViewModel @Inject constructor(
                 val raw = ByteArray(rawLen); din.readFully(raw)
                 out.write(raw)
             }
+        }
+    }
+
+    private fun validateStagedDeviceMedia(file: File, audio: Boolean, cancellation: RestoreCancellation?) {
+        val singleBlock = if (audio) WASI_AUD_MAGIC else WASI_VID_MAGIC
+        val chunked = if (audio) WASI_AU2_MAGIC else "WASI_VD2"
+        val maxSingleBlock = if (audio) MAX_AUDIO_FILE_BYTES else MAX_LEGACY_SINGLE_BLOCK_BYTES
+        require(!audio || file.length() <= MAX_AUDIO_FILE_BYTES) { "حجم الصوت يتجاوز الحد المسموح به" }
+        DataInputStream(file.inputStream().buffered()).use { input ->
+            val magic = ByteArray(8).also(input::readFully).toString(Charsets.US_ASCII)
+            fun authenticateChunk(size: Int, iv: ByteArray) {
+                val ciphertext = ByteArray(size).also(input::readFully)
+                crypto.decrypt(CryptoManager.EncryptedData(iv, ciphertext)).fill(0)
+            }
+            when (magic) {
+                singleBlock -> {
+                    require(file.length() in 36L..maxSingleBlock) { "حجم المرفق القديم غير صالح" }
+                    val iv = ByteArray(12).also(input::readFully)
+                    authenticateChunk((file.length() - 20).toInt(), iv)
+                }
+                chunked -> {
+                    val count = input.readInt()
+                    require(count in 1..MAX_CHUNK_COUNT) { "عدد أجزاء المرفق غير صالح" }
+                    repeat(count) {
+                        cancellation?.check()
+                        val iv = ByteArray(12).also(input::readFully)
+                        val size = input.readInt()
+                        require(size in 16..MAX_CHUNK_BYTES) { "حجم جزء المرفق غير صالح" }
+                        authenticateChunk(size, iv)
+                    }
+                }
+                else -> throw IllegalArgumentException("تنسيق المرفق غير مدعوم")
+            }
+            require(input.read() == -1) { "بيانات زائدة بعد نهاية المرفق" }
         }
     }
 
@@ -1117,7 +1173,7 @@ class BackupViewModel @Inject constructor(
             val willsArr = root.getJSONArray("wills")
             for (i in 0 until willsArr.length()) {
                 cancellation?.check()
-                stageWillMediaFiles(willsArr.getJSONObject(i), i, stagingDir, stagedFiles, reEncrypt)
+                stageWillMediaFiles(willsArr.getJSONObject(i), i, stagingDir, stagedFiles, reEncrypt, cancellation)
             }
             val docsArr = root.getJSONArray("documents")
             for (i in 0 until docsArr.length()) {
@@ -1136,11 +1192,13 @@ class BackupViewModel @Inject constructor(
 
     private fun stageWillMediaFiles(
         w: JSONObject, index: Int, stagingDir: File,
-        staged: MutableList<StagedFile>, reEncrypt: Boolean,
+        staged: MutableList<StagedFile>, reEncrypt: Boolean, cancellation: RestoreCancellation?,
     ) {
         val audioFileName = w.optString("audioFileName", "")
         val audioDataB64 = w.optString("audioData", "")
+        require(audioFileName.isNotEmpty() == audioDataB64.isNotEmpty()) { "ملف صوت مشار إليه غير مكتمل" }
         if (audioFileName.isNotEmpty() && audioDataB64.isNotEmpty()) {
+            validateFileId(audioFileName)
             val rawBytes = Base64.decode(audioDataB64, Base64.NO_WRAP)
             require(rawBytes.isNotEmpty()) { "بيانات الصوت للوصية ${index + 1} فارغة" }
             val finalDir = File(context.filesDir, "audio_wills")
@@ -1151,12 +1209,17 @@ class BackupViewModel @Inject constructor(
             } else rawBytes to audioFileName
             val stagingFile = File(stagingDir, "audio_will_$index")
             stagingFile.writeBytes(stagingBytes)
+            validateStagedDeviceMedia(stagingFile, audio = true, cancellation = cancellation)
             staged.add(StagedFile(stagingFile, File(finalDir, finalFileName)))
         }
         val videoFileName = w.optString("videoFileName", "")
         val videoDataB64 = w.optString("videoData", "")
         val videoSkipped = w.optBoolean("videoSkipped", false)
+        require(videoSkipped || videoFileName.isNotEmpty() == videoDataB64.isNotEmpty()) {
+            "ملف فيديو مشار إليه غير مكتمل"
+        }
         if (videoFileName.isNotEmpty() && videoDataB64.isNotEmpty() && !videoSkipped) {
+            validateFileId(videoFileName)
             val rawBytes = Base64.decode(videoDataB64, Base64.NO_WRAP)
             require(rawBytes.isNotEmpty()) { "بيانات الفيديو للوصية ${index + 1} فارغة" }
             val finalDir = File(context.filesDir, "video_wills")
@@ -1167,6 +1230,7 @@ class BackupViewModel @Inject constructor(
             } else rawBytes to videoFileName
             val stagingFile = File(stagingDir, "video_will_$index")
             stagingFile.writeBytes(stagingBytes)
+            validateStagedDeviceMedia(stagingFile, audio = false, cancellation = cancellation)
             staged.add(StagedFile(stagingFile, File(finalDir, finalFileName)))
         }
     }

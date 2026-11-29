@@ -227,14 +227,34 @@ class CrossDeviceRestoreMessageTest {
     }
 
     @Test
-    fun deviceArchiveAuthenticatesStagedDocumentBeforeReplacingCurrentRows() = runBlocking {
+    fun deviceArchiveAuthenticatesStagedAttachmentsBeforeReplacingCurrentRows() = runBlocking {
         tempArchive = newProviderArchive("device-archive-")
         val source = File(context.cacheDir, "fixture-device.wasi_doc")
+        val audio = File(context.cacheDir, "fixture-device.wasi_audio")
+        val video = File(context.cacheDir, "fixture-device.wasi_video")
         val bytes = "Synthetic device document".encodeToByteArray()
+        val audioBytes = "Synthetic audio media".encodeToByteArray()
+        val videoBytes = "Synthetic video media".encodeToByteArray()
         val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", tempArchive)
         try {
             source.outputStream().use { crypto.encryptDocument(bytes.inputStream(), it) {} }
-            db.willDao().insertWill(WillEntity(title = "Archived", content = "Archived body"))
+            val audioEnvelope = "WASI_AUD".encodeToByteArray() + crypto.encrypt(audioBytes).toByteArray()
+            audio.writeBytes(audioEnvelope)
+            val encryptedVideo = crypto.encrypt(videoBytes)
+            DataOutputStream(video.outputStream()).use {
+                it.write("WASI_VD2".encodeToByteArray())
+                it.writeInt(1)
+                it.write(encryptedVideo.iv)
+                it.writeInt(encryptedVideo.ciphertext.size)
+                it.write(encryptedVideo.ciphertext)
+            }
+            val videoEnvelope = video.readBytes()
+            db.willDao().insertWill(
+                WillEntity(
+                    title = "Archived", content = "Archived body",
+                    audioPath = audio.absolutePath, videoPath = video.absolutePath,
+                ),
+            )
             db.documentDao().insertDocument(DocumentEntity(title = "Fixture", filePath = source.absolutePath))
             viewModel.exportBackup(uri)
             assertTrue(terminalState() is BackupState.Success)
@@ -242,30 +262,45 @@ class CrossDeviceRestoreMessageTest {
 
             db.willDao().deleteAllWills()
             db.willDao().insertWill(WillEntity(title = "Current", content = "Current body"))
-            tempArchive.writeBytes(valid.copyOf().apply {
-                this[lastIndex] = (this[lastIndex].toInt() xor 1).toByte()
-            })
-            viewModel.clearState()
-            viewModel.importBackup(uri)
-            assertTrue(terminalState() is BackupState.Error)
-            assertEquals("Current", db.willDao().getAllWills().first().single().title)
-            assertEquals(source.absolutePath, db.documentDao().getAllDocuments().first().single().filePath)
-            assertNull(db.restoreJournalDao().getPendingJournal())
+            for (envelope in listOf(audioEnvelope, videoEnvelope, source.readBytes())) {
+                val offset = (0..(valid.size - envelope.size)).first { position ->
+                    envelope.indices.all { valid[position + it] == envelope[it] }
+                }
+                tempArchive.writeBytes(valid.copyOf().apply {
+                    val tagByte = offset + envelope.lastIndex
+                    this[tagByte] = (this[tagByte].toInt() xor 1).toByte()
+                })
+                viewModel.clearState()
+                viewModel.importBackup(uri)
+                assertTrue(terminalState() is BackupState.Error)
+                assertEquals("Current", db.willDao().getAllWills().first().single().title)
+                assertEquals(source.absolutePath, db.documentDao().getAllDocuments().first().single().filePath)
+                assertNull(db.restoreJournalDao().getPendingJournal())
+            }
 
             tempArchive.writeBytes(valid)
             viewModel.clearState()
             viewModel.importBackup(uri)
             val restored = terminalState()
             assertTrue(restored.toString(), restored is BackupState.Success)
-            assertEquals("Archived", db.willDao().getAllWills().first().single().title)
+            val will = db.willDao().getAllWills().first().single()
+            assertEquals("Archived", will.title)
+            val restoredAudio = File(requireNotNull(will.audioPath))
+            val restoredVideo = File(requireNotNull(will.videoPath))
             val target = File(db.documentDao().getAllDocuments().first().single().filePath)
             try {
                 assertArrayEquals(bytes, decodeDocument(target))
+                assertArrayEquals(audioEnvelope, restoredAudio.readBytes())
+                assertArrayEquals(videoEnvelope, restoredVideo.readBytes())
             } finally {
                 target.delete()
+                restoredAudio.delete()
+                restoredVideo.delete()
             }
         } finally {
             source.delete()
+            audio.delete()
+            video.delete()
         }
     }
 

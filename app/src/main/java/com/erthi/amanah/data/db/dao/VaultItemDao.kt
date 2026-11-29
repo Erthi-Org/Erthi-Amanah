@@ -29,6 +29,9 @@ interface VaultItemDao {
     @Update
     suspend fun update(item: VaultItemEntity)
 
+    @Update(entity = VaultItemEntity::class)
+    suspend fun updateEditableFields(item: VaultEditableFields)
+
     @Delete
     suspend fun delete(item: VaultItemEntity)
 
@@ -38,3 +41,15 @@ interface VaultItemDao {
     @Query("SELECT COUNT(*) FROM vault_items")
     suspend fun count(): Int
 }
+
+data class VaultEditableFields(
+    val id: Long,
+    val serviceName: String,
+    val category: VaultCategory,
+    val websiteUrl: String?,
+    val username: String?,
+    val email: String?,
+    val password: String,
+    val notes: String?,
+    val updatedAt: Long,
+)

@@ -18,9 +18,10 @@ android {
         minSdk = 26
         targetSdk = 35
         versionCode = 4
-        versionName = "1.2.0"
+        versionName = "1.0.0"
 
         buildConfigField("boolean", "RESTORE_FAULT_LAB", "false")
+        buildConfigField("boolean", "DIRECT_DRIVE_ENABLED", "false")
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
         vectorDrawables {

@@ -2,6 +2,7 @@ package com.erthi.amanah.ui.viewmodel
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.erthi.amanah.data.db.dao.VaultEditableFields
 import com.erthi.amanah.data.db.dao.VaultItemDao
 import com.erthi.amanah.data.db.entity.VaultCategory
 import com.erthi.amanah.data.db.entity.VaultItemEntity
@@ -37,28 +38,34 @@ class VaultViewModel @Inject constructor(
         username: String?,
         email: String?,
         password: String,
-        accountIdentifier: String?,
-        recoveryEmail: String?,
-        recoveryPhone: String?,
-        recoveryCodes: String?,
         notes: String?,
     ) {
         viewModelScope.launch {
+            val edit = VaultEditableFields(
+                id = id,
+                serviceName = serviceName.enc(),
+                category = category,
+                websiteUrl = websiteUrl?.takeIf { it.isNotBlank() }?.enc(),
+                username = username?.takeIf { it.isNotBlank() }?.enc(),
+                email = email?.takeIf { it.isNotBlank() }?.enc(),
+                password = password.enc(),
+                notes = notes?.takeIf { it.isNotBlank() }?.enc(),
+                updatedAt = System.currentTimeMillis(),
+            )
+            if (id != 0L) {
+                dao.updateEditableFields(edit)
+                return@launch
+            }
             dao.insert(
                 VaultItemEntity(
-                    id = id,
-                    serviceName = serviceName.enc(),
-                    category = category,
-                    websiteUrl = websiteUrl?.takeIf { it.isNotBlank() }?.enc(),
-                    username = username?.takeIf { it.isNotBlank() }?.enc(),
-                    email = email?.takeIf { it.isNotBlank() }?.enc(),
-                    password = password.enc(),
-                    accountIdentifier = accountIdentifier?.takeIf { it.isNotBlank() }?.enc(),
-                    recoveryEmail = recoveryEmail?.takeIf { it.isNotBlank() }?.enc(),
-                    recoveryPhone = recoveryPhone?.takeIf { it.isNotBlank() }?.enc(),
-                    recoveryCodes = recoveryCodes?.takeIf { it.isNotBlank() }?.enc(),
-                    notes = notes?.takeIf { it.isNotBlank() }?.enc(),
-                    updatedAt = System.currentTimeMillis(),
+                    serviceName = edit.serviceName,
+                    category = edit.category,
+                    websiteUrl = edit.websiteUrl,
+                    username = edit.username,
+                    email = edit.email,
+                    password = edit.password,
+                    notes = edit.notes,
+                    updatedAt = edit.updatedAt,
                 )
             )
         }

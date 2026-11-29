@@ -72,7 +72,7 @@ fun PasswordVaultScreen(
                 onBack = onBack,
                 actions = {
                     IconButton(onClick = { showAddDialog = true }) {
-                        OrnamentalIcon(Icons.Default.Add, null, tint = VaultColor)
+                        OrnamentalIcon(Icons.Default.Add, stringResource(R.string.btn_add), tint = VaultColor)
                     }
                 },
             )
@@ -85,7 +85,7 @@ fun PasswordVaultScreen(
                 contentColor = GlossyBlack,
                 shape = CircleShape,
             ) {
-                OrnamentalIcon(Icons.Default.Add, null)
+                OrnamentalIcon(Icons.Default.Add, stringResource(R.string.btn_add))
             }
         },
     ) { padding ->
@@ -241,11 +241,11 @@ private fun VaultCard(
                     Text(item.serviceName, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = TextPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Text(item.category.arabicLabel(), style = MaterialTheme.typography.labelSmall, color = item.category.color())
                 }
-                IconButton(onClick = onEdit, modifier = Modifier.size(32.dp)) {
-                    OrnamentalIcon(Icons.Default.Edit, null, tint = TextMuted, modifier = Modifier.size(16.dp))
+                IconButton(onClick = onEdit) {
+                    OrnamentalIcon(Icons.Default.Edit, stringResource(R.string.btn_edit), tint = TextMuted, modifier = Modifier.size(16.dp))
                 }
-                IconButton(onClick = { showDeleteConfirm = true }, modifier = Modifier.size(32.dp)) {
-                    OrnamentalIcon(Icons.Default.Delete, null, tint = EmergencyRed.copy(alpha = 0.7f), modifier = Modifier.size(16.dp))
+                IconButton(onClick = { showDeleteConfirm = true }) {
+                    OrnamentalIcon(Icons.Default.Delete, stringResource(R.string.btn_delete), tint = EmergencyRed.copy(alpha = 0.7f), modifier = Modifier.size(16.dp))
                 }
             }
             if (item.username != null || item.email != null) {
@@ -363,11 +363,16 @@ private fun VaultItemDialog(
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
                     trailingIcon = {
                         Row {
-                            IconButton(onClick = { password = viewModel.generatePassword() }, modifier = Modifier.size(32.dp)) {
-                                OrnamentalIcon(Icons.Default.AutoFixHigh, null, tint = VaultColor, modifier = Modifier.size(18.dp))
+                            IconButton(onClick = { password = viewModel.generatePassword() }) {
+                                OrnamentalIcon(Icons.Default.AutoFixHigh, stringResource(R.string.vault_generate_password), tint = VaultColor, modifier = Modifier.size(18.dp))
                             }
-                            IconButton(onClick = { passwordVisible = !passwordVisible }, modifier = Modifier.size(32.dp)) {
-                                OrnamentalIcon(if (passwordVisible) Icons.Default.VisibilityOff else Icons.Default.Visibility, null, tint = TextMuted, modifier = Modifier.size(18.dp))
+                            IconButton(onClick = { passwordVisible = !passwordVisible }) {
+                                OrnamentalIcon(
+                                    if (passwordVisible) Icons.Default.VisibilityOff else Icons.Default.Visibility,
+                                    stringResource(if (passwordVisible) R.string.vault_hide_password else R.string.vault_show_password),
+                                    tint = TextMuted,
+                                    modifier = Modifier.size(18.dp),
+                                )
                             }
                         }
                     },
@@ -387,9 +392,7 @@ private fun VaultItemDialog(
                         id = item?.id ?: 0,
                         serviceName = serviceName, category = category,
                         websiteUrl = websiteUrl, username = username, email = email,
-                        password = password, accountIdentifier = null,
-                        recoveryEmail = null, recoveryPhone = null,
-                        recoveryCodes = null, notes = notes,
+                        password = password, notes = notes,
                     )
                     onDismiss()
                 },

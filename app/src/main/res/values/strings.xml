@@ -175,4 +175,6 @@
     <string name="vault_show_password">إظهار كلمة المرور</string>
     <string name="vault_hide_password">إخفاء كلمة المرور</string>
     <string name="vault_copy_password">نسخ كلمة المرور مؤقتًا</string>
+    <string name="vault_generate_password">توليد كلمة مرور</string>
+    <string name="backup_key_scope">تحتاج النسخة المرتبطة بالجهاز إلى مفاتيح هذا التثبيت. احتفظ بعبارة مرور النسخة المحمولة لاستعادتها على جهاز آخر.</string>
 </resources>

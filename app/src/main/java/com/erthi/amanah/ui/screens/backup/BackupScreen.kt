@@ -18,6 +18,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.res.stringResource
+import com.erthi.amanah.BuildConfig
 import com.erthi.amanah.R
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -87,7 +88,7 @@ fun BackupScreen(
     val driveSignInLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.StartActivityForResult(),
     ) { result ->
-        viewModel.handleDriveSignInResult(result.data)
+        if (BuildConfig.DIRECT_DRIVE_ENABLED) viewModel.handleDriveSignInResult(result.data)
     }
 
     // Passphrase dialog (shared by portable + Drive flows)
@@ -204,56 +205,58 @@ fun BackupScreen(
                 Text("استعادة نسخة محمولة", fontWeight = FontWeight.SemiBold)
             }
 
-            // ── Google Drive section ───────────────────────────────────────
-            SectionLabel("Google Drive — سحابي مشفر")
+            if (BuildConfig.DIRECT_DRIVE_ENABLED) {
+                // ── Google Drive section ───────────────────────────────────────
+                SectionLabel("Google Drive — سحابي مشفر")
 
-            // Drive status feedback card
-            when (val ds = driveState) {
-                is DriveState.InProgress -> StatusCard(isLoading = true, message = "جارٍ الاتصال بـ Drive...", isError = false)
-                is DriveState.Success -> {
-                    StatusCard(message = ds.message, isError = false)
-                    LaunchedEffect(ds) { kotlinx.coroutines.delay(4000); viewModel.clearDriveState() }
-                }
-                is DriveState.Error -> StatusCard(message = ds.message, isError = true)
-                DriveState.Idle -> Unit
-            }
-
-            if (driveAccount == null) {
-                // Not connected
-                DriveConnectCard(
-                    onConnect = { driveSignInLauncher.launch(viewModel.driveSignInIntent()) },
-                )
-            } else {
-                // Connected — show account + actions
-                DriveConnectedCard(
-                    email = driveAccount!!.email ?: "",
-                    onDisconnect = { viewModel.driveSignOut() },
-                    onUpload = { passphraseMode = PassphraseMode.DRIVE_EXPORT },
-                    onRefresh = { viewModel.loadDriveBackups() },
-                    isLoading = driveState is DriveState.InProgress,
-                )
-                // Backup list
-                if (driveBackups.isNotEmpty()) {
-                    driveBackups.forEach { backup ->
-                        DriveBackupItem(
-                            backup = backup,
-                            onRestore = {
-                                driveRestoreFileId = backup.id
-                                passphraseMode = PassphraseMode.DRIVE_IMPORT
-                            },
-                            onDelete = { viewModel.deleteDriveBackup(backup.id) },
-                        )
+                // Drive status feedback card
+                when (val ds = driveState) {
+                    is DriveState.InProgress -> StatusCard(isLoading = true, message = "جارٍ الاتصال بـ Drive...", isError = false)
+                    is DriveState.Success -> {
+                        StatusCard(message = ds.message, isError = false)
+                        LaunchedEffect(ds) { kotlinx.coroutines.delay(4000); viewModel.clearDriveState() }
                     }
-                } else if (driveState is DriveState.Idle) {
-                    Card(
-                        colors = CardDefaults.cardColors(containerColor = ObsidianCard),
-                        shape = RoundedCornerShape(10.dp),
-                        modifier = Modifier.fillMaxWidth(),
-                    ) {
-                        Row(modifier = Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
-                            OrnamentalIcon(Icons.Default.CloudOff, null, tint = TextMuted, modifier = Modifier.size(18.dp))
-                            Spacer(Modifier.width(10.dp))
-                            Text("لا توجد نسخ احتياطية على Drive", color = TextMuted, style = MaterialTheme.typography.bodySmall)
+                    is DriveState.Error -> StatusCard(message = ds.message, isError = true)
+                    DriveState.Idle -> Unit
+                }
+
+                if (driveAccount == null) {
+                    // Not connected
+                    DriveConnectCard(
+                        onConnect = { driveSignInLauncher.launch(viewModel.driveSignInIntent()) },
+                    )
+                } else {
+                    // Connected — show account + actions
+                    DriveConnectedCard(
+                        email = driveAccount!!.email ?: "",
+                        onDisconnect = { viewModel.driveSignOut() },
+                        onUpload = { passphraseMode = PassphraseMode.DRIVE_EXPORT },
+                        onRefresh = { viewModel.loadDriveBackups() },
+                        isLoading = driveState is DriveState.InProgress,
+                    )
+                    // Backup list
+                    if (driveBackups.isNotEmpty()) {
+                        driveBackups.forEach { backup ->
+                            DriveBackupItem(
+                                backup = backup,
+                                onRestore = {
+                                    driveRestoreFileId = backup.id
+                                    passphraseMode = PassphraseMode.DRIVE_IMPORT
+                                },
+                                onDelete = { viewModel.deleteDriveBackup(backup.id) },
+                            )
+                        }
+                    } else if (driveState is DriveState.Idle) {
+                        Card(
+                            colors = CardDefaults.cardColors(containerColor = ObsidianCard),
+                            shape = RoundedCornerShape(10.dp),
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Row(modifier = Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
+                                OrnamentalIcon(Icons.Default.CloudOff, null, tint = TextMuted, modifier = Modifier.size(18.dp))
+                                Spacer(Modifier.width(10.dp))
+                                Text("لا توجد نسخ احتياطية على Drive", color = TextMuted, style = MaterialTheme.typography.bodySmall)
+                            }
                         }
                     }
                 }
@@ -261,7 +264,7 @@ fun BackupScreen(
 
             // Notes
             Text(
-                "النسخة المحلية مرتبطة بمفتاح هذا التثبيت. استعادة النسخة المشفرة بكلمة مرور على جهاز آخر قيد التحقق.",
+                stringResource(R.string.backup_key_scope),
                 style = MaterialTheme.typography.labelSmall,
                 color = TextMuted,
             )

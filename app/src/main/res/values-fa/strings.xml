@@ -175,6 +175,8 @@
     <string name="vault_show_password">نمایش گذرواژه</string>
     <string name="vault_hide_password">پنهان کردن گذرواژه</string>
     <string name="vault_copy_password">کپی موقت گذرواژه</string>
+    <string name="vault_generate_password">ساخت گذرواژه</string>
+    <string name="backup_key_scope">نسخهٔ پشتیبان وابسته به دستگاه به کلیدهای همین نصب نیاز دارد. برای بازیابی نسخهٔ قابل حمل در دستگاه دیگر، عبارت عبور آن را نگه دارید.</string>
     <string name="will_edit">ویرایش وصیت‌نامه</string>
     <string name="will_search">جست‌وجوی وصیت‌نامه‌ها</string>
     <string name="will_no_matches">وصیت‌نامهٔ مطابقی یافت نشد</string>

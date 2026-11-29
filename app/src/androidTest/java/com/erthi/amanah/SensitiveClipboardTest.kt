@@ -6,6 +6,7 @@ import android.os.SystemClock
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -13,7 +14,7 @@ import org.junit.runner.RunWith
 @RunWith(AndroidJUnit4::class)
 class SensitiveClipboardTest {
     @Test
-    fun vaultClipIsMarkedSensitiveAndExpiryPreservesNewerClip() {
+    fun vaultClipIsMarkedSensitiveAndExpiryOnlyClearsItsOwnEntry() {
         ActivityScenario.launch(MainActivity::class.java).use { scenario ->
             val focusDeadline = SystemClock.elapsedRealtime() + 10_000
             var focused = false
@@ -38,8 +39,15 @@ class SensitiveClipboardTest {
                 activity.sensitiveClipboard.clearExpired()
                 val clipboard = requireNotNull(activity.getSystemService(ClipboardManager::class.java))
                 assertEquals("Replacement fixture", clipboard.primaryClipDescription?.label?.toString())
-                if (android.os.Build.VERSION.SDK_INT >= 28) clipboard.clearPrimaryClip()
-                else clipboard.setPrimaryClip(ClipData.newPlainText("", ""))
+                activity.sensitiveClipboard.copy("Expiring fixture", "synthetic-clipboard-value")
+                assertEquals("Expiring fixture", clipboard.primaryClipDescription?.label?.toString())
+            }
+
+            SystemClock.sleep(31_000)
+            scenario.onActivity { activity ->
+                assertTrue("The activity must still have clipboard focus", activity.hasWindowFocus())
+                val clipboard = requireNotNull(activity.getSystemService(ClipboardManager::class.java))
+                assertFalse(clipboard.primaryClipDescription?.label?.toString() == "Expiring fixture")
             }
         }
     }
