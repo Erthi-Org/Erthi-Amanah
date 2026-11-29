@@ -46,7 +46,11 @@ for checkpoint in archive-read attachment-decrypted attachment-staged before-jou
         bash .github/scripts/android-reboot.sh
     fi
     instrument verify "$checkpoint" > "$reports/$checkpoint.verify.txt"
-    grep -Fx 'OK (1 test)' "$reports/$checkpoint.verify.txt"
+    if ! grep -Fx 'OK (1 test)' "$reports/$checkpoint.verify.txt"; then
+        adb shell logcat -d -t 500 > "$reports/$checkpoint.logcat.txt" || true
+        cat "$reports/$checkpoint.verify.txt"
+        exit 1
+    fi
     grep -F "RECOVERY_OK $checkpoint " "$reports/$checkpoint.verify.txt" | tee -a "$reports/summary.txt"
 done
 

@@ -182,12 +182,17 @@ class RestoreFaultLabTest {
         viewModel.state.first { it is BackupState.Success || it is BackupState.Error }
     }
 
-    private suspend fun awaitRecovery() = withTimeout(30_000) {
-        while (db.restoreJournalDao().getPendingJournal() != null ||
-            context.filesDir.listFiles().orEmpty().any { it.name.startsWith("restore_staging_rollback-") }
-        ) {
+    private suspend fun awaitRecovery() {
+        repeat(240) {
+            if (db.restoreJournalDao().getPendingJournal() == null && stagingDirectories().isEmpty()) return
             delay(125)
         }
+        error("Startup recovery did not finish, journal=${db.restoreJournalDao().getPendingJournal() != null}, " +
+            "staging=${stagingDirectories().size}")
+    }
+
+    private fun stagingDirectories() = context.filesDir.listFiles().orEmpty().filter {
+        it.name.startsWith("restore_staging_rollback-")
     }
 
     private suspend fun exerciseInternalStorage() {
