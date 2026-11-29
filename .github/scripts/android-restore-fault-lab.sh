@@ -106,6 +106,12 @@ provider_cases() {
     done
     test "$(adb shell run-as "$test_package" stat -c %s files/partial | tr -d '\r')" = 64
 
+    begin_provider_test provider-revoked
+    wait_for_target_file provider-revoke-ready
+    provider_grant revoke
+    adb shell run-as "$package" touch files/provider-revoked
+    finish_provider_test provider-revoked
+
     adb shell run-as "$test_package" rm -f files/stream-pid
     begin_provider_test provider-disconnected
     local provider_pid=
@@ -123,12 +129,6 @@ provider_cases() {
         echo "Provider process survived forced disconnection" >&2
         return 1
     fi
-
-    begin_provider_test provider-revoked
-    wait_for_target_file provider-revoke-ready
-    provider_grant revoke
-    adb shell run-as "$package" touch files/provider-revoked
-    finish_provider_test provider-revoked
 
     begin_provider_test provider-retry
     finish_provider_test provider-retry
