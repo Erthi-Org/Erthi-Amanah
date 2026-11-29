@@ -8,6 +8,7 @@ import org.junit.Assert.assertThrows
 import org.junit.Test
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
+import java.io.IOException
 import java.io.InputStream
 import java.io.OutputStream
 import javax.crypto.Cipher
@@ -41,6 +42,33 @@ class DocumentEncryptionTest {
             DocumentEncryption.write(tooLarge, discard, key)
         }
         assertEquals(limit + 1, tooLarge.readBytesCount)
+    }
+
+    @Test
+    fun portableRestoreAuthenticatesLegacyEnvelopeBeforeWriting() {
+        val document = "synthetic portable attachment".toByteArray()
+        val legacy = ByteArrayOutputStream().also {
+            DocumentEncryption.write(document.inputStream(), it, key)
+        }.toByteArray()
+
+        val restored = ByteArrayOutputStream()
+        DocumentEncryption.restorePortable(legacy, restored, key, declaredPlaintext = false)
+        assertArrayEquals(document, decrypt(restored.toByteArray()))
+
+        val wrongKey = SecretKeySpec(ByteArray(32) { 1 }, "AES")
+        val rejected = ByteArrayOutputStream()
+        assertThrows(IOException::class.java) {
+            DocumentEncryption.restorePortable(legacy, rejected, wrongKey, declaredPlaintext = false)
+        }
+        assertEquals(0, rejected.size())
+    }
+
+    @Test
+    fun explicitlyPlainPortableAttachmentMayStartWithEnvelopeMagic() {
+        val document = "WASI_DOC is the title of this test document".toByteArray()
+        val restored = ByteArrayOutputStream()
+        DocumentEncryption.restorePortable(document, restored, key, declaredPlaintext = true)
+        assertArrayEquals(document, decrypt(restored.toByteArray()))
     }
 
     private fun decrypt(file: ByteArray): ByteArray {

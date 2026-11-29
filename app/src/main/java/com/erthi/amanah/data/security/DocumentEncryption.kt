@@ -4,13 +4,43 @@ import java.io.IOException
 import java.io.InputStream
 import java.io.OutputStream
 import javax.crypto.Cipher
+import java.security.GeneralSecurityException
 import javax.crypto.SecretKey
+import javax.crypto.spec.GCMParameterSpec
 
 internal class DocumentTooLargeException : IOException()
 
 internal object DocumentEncryption {
     const val MAX_BYTES = 50L * 1024 * 1024
+    private const val IV_BYTES = 12
+    private const val TAG_BYTES = 16
+    const val ENVELOPE_OVERHEAD = 8 + IV_BYTES + TAG_BYTES
     private val magic = "WASI_DOC".toByteArray(Charsets.US_ASCII)
+
+    fun restorePortable(data: ByteArray, output: OutputStream, key: SecretKey, declaredPlaintext: Boolean) {
+        // The earliest BAK3 writer wrapped the existing device-encrypted document.
+        val legacyEnvelope = !declaredPlaintext && data.size >= magic.size &&
+            magic.indices.all { data[it] == magic[it] }
+        if (!legacyEnvelope) {
+            if (data.size > MAX_BYTES) throw DocumentTooLargeException()
+            write(data.inputStream(), output, key)
+            return
+        }
+        require(data.size >= ENVELOPE_OVERHEAD) { "غلاف المستند القديم تالف" }
+        val offset = magic.size + IV_BYTES
+        val plaintext = try {
+            val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+            cipher.init(Cipher.DECRYPT_MODE, key, GCMParameterSpec(TAG_BYTES * 8, data, magic.size, IV_BYTES))
+            cipher.doFinal(data, offset, data.size - offset)
+        } catch (e: GeneralSecurityException) {
+            throw IOException("تعذّر فتح مستند النسخة القديمة. أعد تصدير النسخة من الجهاز الأصلي.", e)
+        }
+        try {
+            write(plaintext.inputStream(), output, key)
+        } finally {
+            plaintext.fill(0)
+        }
+    }
 
     /** Preserves the existing magic + 12-byte IV + ciphertext + GCM tag format. */
     fun write(
@@ -21,7 +51,7 @@ internal object DocumentEncryption {
     ) {
         val cipher = Cipher.getInstance("AES/GCM/NoPadding")
         cipher.init(Cipher.ENCRYPT_MODE, key)
-        check(cipher.iv.size == 12)
+        check(cipher.iv.size == IV_BYTES)
         output.write(magic)
         output.write(cipher.iv)
         val buffer = ByteArray(64 * 1024)

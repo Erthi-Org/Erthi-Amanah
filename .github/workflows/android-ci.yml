@@ -144,6 +144,16 @@ jobs:
 
           echo "✅ APK signed with stable keystore: $actual"
 
+          bytes=$(stat --format='%s' "$apk")
+          sha256=$(sha256sum "$apk" | cut -d ' ' -f1)
+          commit=$(git rev-parse HEAD)
+          {
+            printf 'commit=%s\n' "$commit"
+            printf 'size_bytes=%s\n' "$bytes"
+            printf 'apk_sha256=%s\n' "$sha256"
+            printf 'certificate_sha256=%s\n' "$actual"
+          } | tee "$(dirname "$apk")/app-debug.provenance.txt"
+
       # Confirm the official Erthi gold-seal emblem is embedded in the APK.
       # Fails if the fabricated mosque icon or any placeholder was packaged instead.
       - name: Verify official Erthi launcher icon in APK
@@ -170,7 +180,9 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: erthi-amanah-debug
-          path: app/build/outputs/apk/debug/app-debug.apk
+          path: |
+            app/build/outputs/apk/debug/app-debug.apk
+            app/build/outputs/apk/debug/app-debug.provenance.txt
           retention-days: 30
 
       - name: Run Android lint

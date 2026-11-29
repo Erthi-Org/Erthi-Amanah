@@ -36,6 +36,13 @@ class ApplicationFlowTest {
 
         waitForText(R.string.nav_home)
         capture("03-dashboard-ar")
+        assertScreenCaptureBlocked()
+        clickText(R.string.nav_vault)
+        compose.onNodeWithText("خزنة كلمات المرور").assertIsDisplayed()
+        assertScreenCaptureBlocked()
+        clickBack()
+        waitForText(R.string.nav_home)
+        assertScreenCaptureBlocked()
         clickText(R.string.nav_documents)
         waitForText(R.string.documents_empty)
         capture("04-documents-ar")
@@ -99,6 +106,14 @@ class ApplicationFlowTest {
         shell("input keyevent ${KeyEvent.KEYCODE_BACK}")
         waitForText(R.string.documents_empty)
         compose.onAllNodesWithTag("unlock-entry").assertCountEquals(0)
+    }
+
+    private fun assertScreenCaptureBlocked() {
+        compose.waitForIdle()
+        compose.activityRule.scenario.onActivity {
+            val secureFlag = WindowManager.LayoutParams.FLAG_SECURE
+            assertEquals(secureFlag, it.window.attributes.flags and secureFlag)
+        }
     }
 
     private fun setLanguage(tag: String) {

@@ -440,6 +440,7 @@ class BackupViewModel @Inject constructor(
     ): String {
         return JSONObject().apply {
             put("version", 3)
+            if (portable) put("portableDocumentsPlaintext", true)
             put("appName", "وصيتي")
             put("exportDate", System.currentTimeMillis())
             put("wills", JSONArray(wills.mapIndexed { i, w ->
@@ -704,6 +705,7 @@ class BackupViewModel @Inject constructor(
         val metaBytes = try { BackupCrypto.decrypt(key, metaIv, metaCt) }
         catch (_: Exception) { throw IllegalArgumentException("كلمة المرور خاطئة أو الملف تالف") }
         val metaJson = JSONObject(String(metaBytes, Charsets.UTF_8))
+        val declaredPlaintext = metaJson.optBoolean("portableDocumentsPlaintext", false)
         val stagingDir = Files.createTempDirectory(context.filesDir.toPath(), "restore_staging_").toFile()
         val stagedFiles = mutableListOf<StagedFile>()
         var journalOwned = false
@@ -723,7 +725,7 @@ class BackupViewModel @Inject constructor(
                 when {
                     fileId.startsWith("audio_will_") -> stageAudioFromPortableArchive(din, stagingFile, key)
                     fileId.startsWith("video_will_") -> stageVideoFromPortableArchive(din, stagingFile, key)
-                    else -> stageDocumentFromPortableArchive(din, stagingFile, key)
+                    else -> stageDocumentFromPortableArchive(din, stagingFile, key, declaredPlaintext)
                 }
                 stagedByFileId[fileId] = stagingFile
             }
@@ -776,34 +778,47 @@ class BackupViewModel @Inject constructor(
         }
     }
 
-    private fun stageDocumentFromPortableArchive(din: DataInputStream, stagingFile: File, key: SecretKeySpec) {
-        // Decrypt each PBKDF2 chunk back to plaintext, then re-encrypt the plaintext as a
-        // fresh WASI_DOC under this device's Keystore — completing the cross-device restore.
-        // Plaintext is never written to disk; it is scrubbed from memory after re-encryption.
+    private fun stageDocumentFromPortableArchive(
+        din: DataInputStream,
+        stagingFile: File,
+        key: SecretKeySpec,
+        declaredPlaintext: Boolean,
+    ) {
         val chunkCount = din.readInt()
         require(chunkCount in 1..MAX_CHUNK_COUNT) { "عدد أجزاء المستند غير صالح: $chunkCount" }
         val chunks = ArrayList<ByteArray>(chunkCount)
         var totalSize = 0L
-        repeat(chunkCount) {
-            val iv = ByteArray(12); din.readFully(iv)
-            val ctLen = din.readInt()
-            require(ctLen in 1..MAX_CHUNK_BYTES) { "حجم جزء المستند غير صالح: $ctLen" }
-            val ct = ByteArray(ctLen); din.readFully(ct)
-            val chunk = BackupCrypto.decrypt(key, iv, ct)
-            totalSize += chunk.size
-            require(totalSize <= DocumentEncryption.MAX_BYTES) { "حجم المستند يتجاوز الحد المسموح به" }
-            chunks.add(chunk)
-        }
-        val plaintext = ByteArray(totalSize.toInt())
-        var pos = 0
-        for (chunk in chunks) { chunk.copyInto(plaintext, pos); pos += chunk.size }
+        val maxSize = DocumentEncryption.MAX_BYTES +
+            if (declaredPlaintext) 0 else DocumentEncryption.ENVELOPE_OVERHEAD
         try {
-            // Write as WASI_DOC (magic + iv + ciphertext) using this device's Keystore key
-            stagingFile.outputStream().buffered().use { output ->
-                DocumentEncryption.write(plaintext.inputStream(), output, crypto.getOrCreateKey())
+            repeat(chunkCount) {
+                val iv = ByteArray(12)
+                din.readFully(iv)
+                val ctLen = din.readInt()
+                require(ctLen in 1..MAX_CHUNK_BYTES) { "حجم جزء المستند غير صالح: $ctLen" }
+                val ciphertext = ByteArray(ctLen)
+                din.readFully(ciphertext)
+                val chunk = BackupCrypto.decrypt(key, iv, ciphertext)
+                chunks.add(chunk)
+                totalSize += chunk.size
+                require(totalSize <= maxSize) { "حجم المستند يتجاوز الحد المسموح به" }
+            }
+            val document = ByteArray(totalSize.toInt())
+            try {
+                var offset = 0
+                for (chunk in chunks) {
+                    chunk.copyInto(document, offset)
+                    offset += chunk.size
+                    chunk.fill(0)
+                }
+                chunks.clear()
+                stagingFile.outputStream().buffered().use { output ->
+                    DocumentEncryption.restorePortable(document, output, crypto.getOrCreateKey(), declaredPlaintext)
+                }
+            } finally {
+                document.fill(0)
             }
         } finally {
-            plaintext.fill(0)
             chunks.forEach { it.fill(0) }
         }
     }

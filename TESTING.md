@@ -63,4 +63,10 @@ GitHub Actions runs the following on every push and PR:
 2. `./gradlew assembleDebug` — debug APK build
 3. `./gradlew lintDebug` — static analysis (non-blocking)
 
+The Android 15 instrumentation and screenshots job runs on branch pushes and manual dispatch. Check that job on the exact commit before relying on a successful pull-request run. The instrumentation suite creates v1 and v2 Room fixtures from historical table definitions under `app/src/androidTest/assets/migrations`, then checks the production migration and preserved records. Keep the app-wide screenshot flag active while entering and leaving the vault.
+
+For portable backup recovery, exercise current exports on two devices. Test the earliest BAK3 exports on the original device and check that an unavailable key aborts restore before the journal or live records are changed. Re-export from the original device to create a portable copy. Use synthetic attachments and verify that each restored document opens.
+
+Compare the downloaded Debug APK with the size and SHA-256 in `app-debug.provenance.txt`. Check its certificate separately and keep physical-device release checks open until their results are recorded.
+
 A passing CI run confirms the project compiles and unit tests pass. It does not confirm UI correctness or device-specific behaviour.
