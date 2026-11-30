@@ -75,3 +75,19 @@ A production design needs a jurisdiction-specific definition of legal authority 
 - After approval, use the authorized release signing process and verify both APK and AAB outputs. Archive release notes, checksum, SBOM, migration, performance, accessibility and security reports. Obtain explicit publication authorization for the proposed channel.
 
 [Testing](../TESTING.md) · [Licenses](LICENSE-COMPLIANCE.md) · [Cloud providers](CLOUD-PROVIDERS.md)
+
+## Wasiyyati 1.0 physical journey worksheet
+
+Use two approved devices labeled A and B. Record the model, Android version, security patch, profile, biometric configuration, package ID, versionCode, Git commit and tree, APK SHA-256 and signing-certificate fingerprint for each installation. Use only synthetic fixtures. The same journey continues across both devices and the retained installation. Leave a step pending when its required device, account, provider or authorization is unavailable.
+
+| Sequence | Actions and required observations | Result and evidence |
+| --- | --- | --- |
+| 1–3 | Install on A. Create a PIN and enroll an available strong biometric. Record cancellation, changed enrollment, Android Keystore invalidation, PIN fallback, failed attempts and session lock. | Pending physical test |
+| 4–10 | Create a text will, record audio and video with actual permissions, add an image/document, a beneficiary with a local preference, and a vault record. Test search and previews. Change orientation, interrupt recording and test local file replacement. | Pending physical test |
+| 11–14 | Background, screen off, expire the session, and reopen. Confirm protected windows, Recents, recording/screenshot behavior, clipboard expiry and preservation of a newer clip. Recheck all fixture records and make BAK5 with a synthetic passphrase. | Pending physical test |
+| 15–21 | Import on B with an independent Keystore. Reject a wrong passphrase and altered/truncated bytes, then cancel during staging. Use a real provider for cancelled access, revoked grants, disconnection and independent destination exhaustion. Restart, retry and compare decoded rows and attachment hashes after reboot. | Pending physical test |
+| 22–24 | Upgrade a retained signed installation on A. Verify signer lineage, higher versionCode, records, preferences and keys after reboot. Delete the synthetic records and verify that referenced and shared attachments follow the documented deletion policy. | Pending physical test |
+| Language and access | Test Arabic RTL and English LTR under both Android light/dark settings, increased font size, contrast, touch targets, keyboard, TalkBack, Switch Access and spoken password behavior. Check lock and isolation on a disposable Work Profile where applicable. | Pending accessibility review |
+| Timings and faults | On each approved device record cold startup, PSS, search, document opening, media playback, backup and restore durations plus any crash or ANR. Use the same installation and synthetic workload for comparisons. | Pending performance review |
+
+Record a reviewer and owner decision separately. Emulator suites cover documented portions of this route and remain separate from the integrated device journey.

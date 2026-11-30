@@ -24,3 +24,12 @@ This report records the release candidate's evidence boundaries and independent 
 ## Candidate packet
 
 Use the exact-tree branch run linked in PR #4 for the ordinary Debug APK, signature verification, checksum, JVM report, Android tests and real screenshots, Lint, runtime SBOM, fault-lab and installed-upgrade evidence. Use the [user guide](USER-GUIDE.md), [release notes](V1_RELEASE_NOTES.md), [physical-device checklist](ACCEPTANCE.md) and [signing and distribution plan](../RELEASE.md) from the same branch.
+
+The branch-push workflow assembles the internal candidate, individual CI reports and this documentation into one acceptance packet. The assembly checks the exact commit and tree, signed APK SHA-256, certificate and API upgrade provenance. It also requires the Android test results, distinct captures and independent destination capacity report. The packet includes a checksum for every file and its own provenance ledger. Device and independent acceptance entries in this packet are pending unless an approved reviewer has supplied signed or attributed evidence.
+
+## Independent reproduction
+
+1. Verify the package and evidence files against the packet's SHA-256 manifest. Compare the source tree and the existing install's package and certificate against the candidate ledger. [Signing and distribution](../RELEASE.md)
+2. Run `./gradlew testDebugUnitTest lintDebug` from the recorded tree. Use a disposable API 35 emulator for `./gradlew connectedDebugAndroidTest`. The branch fault job builds the opt-in lab APK and verifies process death and storage using synthetic records. Do not run the fault script on production installations. [Testing instructions](../TESTING.md) · [Fault lab](RESTORE-FAULT-LAB.md)
+3. Independently review MASVS areas for storage, cryptography, authentication, platform, network, code and privacy. Include Android exported components and permissions, temporary files, key invalidation, auth transitions, clipboard, provider failure and source-bound archival constraints. Record reviewed commit, reviewer, evidence, finding, disposition and retest. [Threat model and device checklist](ACCEPTANCE.md) · [Architecture](../SECURITY.md)
+4. Use the integrated physical-device route in the checklist for product, accessibility and usability acceptance. Record TalkBack/Switch Access and font-scale findings in the same worksheet. Screen protection and physical-device performance remain separate from emulator data. [Physical and accessibility worksheet](ACCEPTANCE.md) · [Performance protocol](PERFORMANCE.md)

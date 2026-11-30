@@ -423,6 +423,29 @@ jobs:
           path: build/restore-fault-lab/
           if-no-files-found: ignore
 
+  candidate-packet:
+    name: Assemble internal v1 acceptance packet
+    if: github.event_name == 'push' && github.ref == 'refs/heads/security/hardening'
+    needs: [build, android-15, installed-upgrade, restore-fault-lab]
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          path: build/v1-acceptance-packet/evidence
+      - name: Verify and assemble the exact-tree acceptance packet
+        run: python3 .github/scripts/prepare-v1-packet.py
+      - name: Upload the internal acceptance packet
+        uses: actions/upload-artifact@v4
+        with:
+          name: wasiyyati-v1-acceptance-packet
+          path: build/v1-acceptance-packet/
+          if-no-files-found: error
+          retention-days: 30
+
   release-prepare:
     name: Validate release readiness
     runs-on: ubuntu-latest
