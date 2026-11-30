@@ -2,10 +2,13 @@ package com.erthi.amanah
 
 import android.content.ContentValues
 import android.graphics.Bitmap
+import android.os.Handler
+import android.os.Looper
 import android.os.ParcelFileDescriptor
 import android.os.SystemClock
 import android.provider.MediaStore
 import android.view.KeyEvent
+import android.view.PixelCopy
 import android.view.WindowManager
 import androidx.appcompat.app.AppCompatDelegate
 import androidx.compose.ui.test.*
@@ -17,10 +20,15 @@ import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
+import java.io.ByteArrayOutputStream
+import java.security.MessageDigest
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 
 @RunWith(AndroidJUnit4::class)
 class ApplicationFlowTest {
     @get:Rule val compose = createAndroidComposeRule<MainActivity>()
+    private val captureDigests = mutableMapOf<List<Byte>, String>()
 
     @Test
     fun pinDashboardDocumentsSettingsBackupLocaleAndBackground() {
@@ -28,6 +36,9 @@ class ApplicationFlowTest {
         capture("01-onboarding-ar")
         clickText(R.string.btn_start)
         waitForTag("pin-entry")
+        compose.onNodeWithTag("pin-entry").assertIsDisplayed()
+        compose.onNodeWithTag("pin-confirm").assertExists()
+        compose.onNodeWithTag("pin-save").assertExists().assertIsNotEnabled()
         capture("02-create-pin-ar")
         compose.onNodeWithTag("pin-entry").performScrollTo().performTextInput("672495")
         compose.onNodeWithTag("pin-confirm").performScrollTo().performTextInput("672495")
@@ -164,16 +175,46 @@ class ApplicationFlowTest {
     private fun capture(name: String) {
         compose.mainClock.advanceTimeBy(1_000)
         compose.waitForIdle()
-        compose.activityRule.scenario.onActivity {
-            it.window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
-            it.window.decorView.postInvalidateOnAnimation()
-        }
+        val activity = compose.activity
+        val window = activity.window
+        val decor = window.decorView
+        val handler = Handler(Looper.getMainLooper())
         try {
-            SystemClock.sleep(550)
-            val instrumentation = InstrumentationRegistry.getInstrumentation()
-            val screenshot = requireNotNull(instrumentation.uiAutomation.takeScreenshot())
-            val image = requireNotNull(screenshot.copy(Bitmap.Config.ARGB_8888, false))
-            val resolver = instrumentation.targetContext.contentResolver
+            lateinit var png: ByteArray
+            var digest: List<Byte>? = null
+            repeat(3) { attempt ->
+                if (digest == null) {
+                    val finished = CountDownLatch(1)
+                    val bitmap = Bitmap.createBitmap(decor.width, decor.height, Bitmap.Config.ARGB_8888)
+                    var result = PixelCopy.ERROR_UNKNOWN
+                    try {
+                        compose.runOnUiThread {
+                            window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
+                            // Copy the current app window after a rendered frame reaches its surface.
+                            decor.viewTreeObserver.registerFrameCommitCallback {
+                                PixelCopy.request(window, bitmap, { status ->
+                                    result = status
+                                    finished.countDown()
+                                }, handler)
+                            }
+                            decor.invalidate()
+                        }
+                        check(finished.await(5, TimeUnit.SECONDS)) { "No rendered frame for $name" }
+                        if (result == PixelCopy.SUCCESS) {
+                            val bytes = ByteArrayOutputStream()
+                            check(bitmap.compress(Bitmap.CompressFormat.PNG, 100, bytes))
+                            png = bytes.toByteArray()
+                            val key = MessageDigest.getInstance("SHA-256").digest(png).toList()
+                            if (key !in captureDigests) digest = key
+                            else if (attempt == 2) error("$name duplicates ${captureDigests[key]}")
+                        }
+                    } finally {
+                        if (finished.count == 0L) bitmap.recycle()
+                    }
+                }
+            }
+            captureDigests[checkNotNull(digest) { "PixelCopy failed for $name" }] = name
+            val resolver = activity.contentResolver
             val metadata = ContentValues().apply {
                 put(MediaStore.MediaColumns.DISPLAY_NAME, "$name.png")
                 put(MediaStore.MediaColumns.MIME_TYPE, "image/png")
@@ -182,21 +223,14 @@ class ApplicationFlowTest {
             }
             val uri = requireNotNull(resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, metadata))
             try {
-                requireNotNull(resolver.openOutputStream(uri)).use { out ->
-                    check(image.compress(Bitmap.CompressFormat.PNG, 100, out)) { "PNG encoding failed for $name" }
-                }
+                requireNotNull(resolver.openOutputStream(uri)).use { it.write(png) }
                 resolver.update(uri, ContentValues().apply { put(MediaStore.MediaColumns.IS_PENDING, 0) }, null, null)
             } catch (e: Exception) {
                 resolver.delete(uri, null, null)
                 throw e
-            } finally {
-                image.recycle()
-                screenshot.recycle()
             }
         } finally {
-            compose.activityRule.scenario.onActivity {
-                it.window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
-            }
+            compose.runOnUiThread { window.addFlags(WindowManager.LayoutParams.FLAG_SECURE) }
         }
     }
 
