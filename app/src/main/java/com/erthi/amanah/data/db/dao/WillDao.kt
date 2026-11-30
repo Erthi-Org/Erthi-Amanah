@@ -36,6 +36,15 @@ interface WillDao {
     @Delete
     suspend fun deleteWill(will: WillEntity)
 
+    @Query("""
+        DELETE FROM wills
+        WHERE id = :id AND updatedAt = :updatedAt AND audioPath IS :audioPath AND videoPath IS :videoPath
+    """)
+    suspend fun deleteVersion(id: Long, updatedAt: Long, audioPath: String?, videoPath: String?): Int
+
+    @Query("SELECT audioPath FROM wills WHERE audioPath IS NOT NULL UNION SELECT videoPath FROM wills WHERE videoPath IS NOT NULL")
+    suspend fun getMediaPaths(): List<String>
+
     @Query("DELETE FROM wills")
     suspend fun deleteAllWills()
 }

@@ -186,38 +186,45 @@ class VideoWillViewModel @Inject constructor(
      * Returns a temp plaintext File, or null on failure.
      * The caller must delete the temp file when playback ends.
      */
-    suspend fun decryptVideoToTemp(encryptedFile: File, outputDir: File): File? =
-        withContext(Dispatchers.IO) {
-            if (!encryptedFile.exists() || encryptedFile.length() < 20) return@withContext null
-            val tmpDir = File(outputDir, "video_playback_tmp").also { it.mkdirs() }
-            var pending: File? = null
-            try {
+    suspend fun decryptVideoToTemp(encryptedFile: File, outputDir: File): File? {
+        var pending: File? = null
+        var complete = false
+        try {
+            val decoded = withContext(Dispatchers.IO) {
+                val directory = File(context.filesDir, VIDEO_DIR).canonicalFile
+                val source = encryptedFile.canonicalFile
+                if (source.parentFile != directory || !source.isFile || source.length() < 20) return@withContext null
+                val tmpDir = File(outputDir, "video_playback_tmp").also { it.mkdirs() }
                 val tmpFile = File.createTempFile("playback-", ".mp4", tmpDir).also { pending = it }
-                DataInputStream(encryptedFile.inputStream().buffered()).use { input ->
+                DataInputStream(source.inputStream().buffered()).use { input ->
                     val magicBytes = ByteArray(8)
                     input.readFully(magicBytes)
                     when (val magic = String(magicBytes, Charsets.UTF_8)) {
                         VIDEO_MAGIC_V2 -> decryptChunked(input, tmpFile)
-                        VIDEO_MAGIC_V1 -> decryptLegacy(input, encryptedFile, tmpFile)
+                        VIDEO_MAGIC_V1 -> decryptLegacy(input, source, tmpFile)
                         else -> throw IllegalStateException("تنسيق ملف الفيديو غير صالح: $magic")
                     }
                 }
                 tmpFile
-            } catch (e: CancellationException) {
-                pending?.delete()
-                throw e
-            } catch (_: Exception) {
-                pending?.delete()
-                null
             }
+            complete = true
+            return decoded
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            return null
+        } finally {
+            if (!complete) pending?.delete()
         }
+    }
 
     // Fix 2: Chunked (WASI_VD2) decryption — bounded memory
-    private fun decryptChunked(input: DataInputStream, outputFile: File) {
+    private suspend fun decryptChunked(input: DataInputStream, outputFile: File) {
         val chunkCount = input.readInt()
         require(chunkCount in 1..MAX_VIDEO_CHUNKS) { "عدد أجزاء غير صالح: $chunkCount" }
         outputFile.outputStream().buffered().use { out ->
             repeat(chunkCount) {
+                currentCoroutineContext().ensureActive()
                 val iv = ByteArray(12); input.readFully(iv)
                 val ctLen = input.readInt()
                 require(ctLen in 1..(CHUNK_SIZE + 1024)) { "حجم جزء غير صالح: $ctLen" }

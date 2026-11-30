@@ -12,6 +12,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.draw.clip
@@ -28,6 +29,7 @@ import com.erthi.amanah.ui.viewmodel.WillViewModel
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import kotlinx.coroutines.launch
 
 @Composable
 fun WillScreen(
@@ -42,14 +44,37 @@ fun WillScreen(
     viewModel: WillViewModel = hiltViewModel(),
 ) {
     val wills by viewModel.wills.collectAsState()
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val snackbar = remember { SnackbarHostState() }
+    var pendingDeletion by remember { mutableStateOf<WillEntity?>(null) }
     var query by remember { mutableStateOf("") }
     val displayedWills = remember(wills, query) {
         val term = query.trim()
         wills.filter { it.title.contains(term, ignoreCase = true) || it.content.contains(term, ignoreCase = true) }
     }
 
+    pendingDeletion?.let { will ->
+        AlertDialog(
+            onDismissRequest = { pendingDeletion = null },
+            title = { Text(stringResource(R.string.btn_delete)) },
+            text = { Text(will.title) },
+            confirmButton = {
+                TextButton(onClick = {
+                    pendingDeletion = null
+                    viewModel.deleteWill(will) {
+                        scope.launch { snackbar.showSnackbar(context.getString(R.string.will_delete_error)) }
+                    }
+                }) { Text(stringResource(R.string.btn_delete)) }
+            },
+            dismissButton = {
+                TextButton(onClick = { pendingDeletion = null }) { Text(stringResource(R.string.btn_cancel)) }
+            },
+        )
+    }
     Scaffold(
         topBar = { ErthiTopBar(title = stringResource(R.string.will_title), onBack = onBack) },
+        snackbarHost = { SnackbarHost(snackbar) },
         containerColor = NavyDeep,
     ) { padding ->
         LazyColumn(
@@ -112,7 +137,7 @@ fun WillScreen(
                     WillCard(
                         will = will,
                         onEdit = { onEditWill(will.id) },
-                        onDelete = { viewModel.deleteWill(will) },
+                        onDelete = { pendingDeletion = will },
                         onPlayVideo = onPlayVideo,
                         onPlayAudio = { onPlayAudio(will.id) },
                     )
@@ -181,7 +206,7 @@ private fun WillCard(
                 }
             }
             IconButton(onClick = onDelete) {
-                OrnamentalIcon(Icons.Default.Delete, null, tint = EmergencyRed, modifier = Modifier.size(20.dp))
+                OrnamentalIcon(Icons.Default.Delete, stringResource(R.string.btn_delete), tint = EmergencyRed, modifier = Modifier.size(20.dp))
             }
         }
     }

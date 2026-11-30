@@ -174,6 +174,19 @@ class ApplicationFlowTest {
         compose.onNodeWithTag("will-search").performTextReplacement("Synthetic draft 01")
         list.performScrollToNode(hasText(text(R.string.will_no_matches)))
         compose.onNodeWithText(text(R.string.will_no_matches)).assertIsDisplayed()
+        list.performScrollToNode(hasTestTag("will-search"))
+        compose.onNodeWithTag("will-search").performTextReplacement("edited draft")
+        val delete = text(R.string.btn_delete)
+        list.performScrollToNode(hasContentDescription(delete))
+        compose.onNodeWithContentDescription(delete).performClick()
+        clickText(R.string.btn_cancel)
+        compose.onNodeWithText("Synthetic edited draft").assertIsDisplayed()
+        compose.onNodeWithContentDescription(delete).performClick()
+        clickText(R.string.btn_delete)
+        compose.waitUntil(12_000) {
+            compose.onAllNodesWithText("Synthetic edited draft")
+                .fetchSemanticsNodes(atLeastOneRootRequired = false).isEmpty()
+        }
     }
 
     private fun capture(name: String, dialog: Boolean = false) {

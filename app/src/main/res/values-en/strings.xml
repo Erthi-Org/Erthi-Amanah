@@ -193,4 +193,5 @@
     <string name="backup_replace_warning">A successful restore replaces your current Wasiyyati data. Save a separate backup of your current data before continuing.</string>
     <string name="backup_replace_action">Restore and replace</string>
     <string name="documents_replace_attachment">Replace attachment</string>
+    <string name="will_delete_error">Could not complete deletion of the will and its attachments.</string>
 </resources>

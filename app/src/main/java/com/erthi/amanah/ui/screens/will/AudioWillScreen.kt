@@ -32,6 +32,7 @@ import com.erthi.amanah.ui.components.ErthiTopBar
 import com.erthi.amanah.ui.theme.*
 import com.erthi.amanah.ui.viewmodel.AudioWillViewModel
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
@@ -54,6 +55,7 @@ fun AudioWillScreen(
     var savedAudio by remember { mutableStateOf<AudioWillViewModel.SavedAudio?>(null) }
     var saving by remember { mutableStateOf(false) }
     var tempPlaybackFile by remember { mutableStateOf<File?>(null) }
+    var playbackTask by remember { mutableStateOf<Job?>(null) }
     var errorMsg by remember { mutableStateOf<String?>(null) }
 
     val recorder = remember { mutableStateOf<MediaRecorder?>(null) }
@@ -88,6 +90,7 @@ fun AudioWillScreen(
                 runCatching { active.stop() }
                 active.release()
             }
+            playbackTask?.cancel()
             player.value?.release()
             tempPlaybackFile?.delete()
             outputFile.delete()
@@ -149,7 +152,8 @@ fun AudioWillScreen(
     }
 
     fun startPlayback() {
-        scope.launch {
+        if (playbackTask?.isActive == true || player.value != null) return
+        playbackTask = scope.launch {
             try {
                 val savedFile = savedAudio?.file
                 val playFile = if (savedFile != null) {
@@ -165,16 +169,28 @@ fun AudioWillScreen(
                 }
                 val mp = MediaPlayer().also { player.value = it }
                 mp.setDataSource(playFile.absolutePath)
-                mp.prepare()
+                mp.setOnPreparedListener { if (player.value === it) it.start() }
                 mp.setOnCompletionListener {
+                    if (player.value !== it) return@setOnCompletionListener
                     it.release()
                     recordState = if (savedAudio != null) RecordState.SAVED else RecordState.STOPPED
                     tempPlaybackFile?.delete()
                     tempPlaybackFile = null
                     player.value = null
                 }
-                mp.start()
+                mp.setOnErrorListener { failed, _, _ ->
+                    if (player.value === failed) {
+                        failed.release()
+                        player.value = null
+                        tempPlaybackFile?.delete()
+                        tempPlaybackFile = null
+                        recordState = if (savedAudio != null) RecordState.SAVED else RecordState.STOPPED
+                        errorMsg = "تعذّر تشغيل التسجيل"
+                    }
+                    true
+                }
                 recordState = RecordState.PLAYING
+                mp.prepareAsync()
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Exception) {
@@ -182,13 +198,15 @@ fun AudioWillScreen(
                 player.value = null
                 tempPlaybackFile?.delete()
                 tempPlaybackFile = null
+                recordState = if (savedAudio != null) RecordState.SAVED else RecordState.STOPPED
                 errorMsg = "تعذّر تشغيل التسجيل"
             }
         }
     }
 
     fun stopPlayback() {
-        player.value?.apply { try { stop(); release() } catch (_: Exception) {} }
+        playbackTask?.cancel()
+        player.value?.release()
         player.value = null
         tempPlaybackFile?.delete()
         tempPlaybackFile = null

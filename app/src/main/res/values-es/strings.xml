@@ -192,4 +192,5 @@
     <string name="backup_replace_warning">Si la restauración se completa, sustituirá tus datos actuales de Wasiyyati. Guarda una copia independiente de tus datos antes de continuar.</string>
     <string name="backup_replace_action">Restaurar y sustituir</string>
     <string name="documents_replace_attachment">Sustituir archivo adjunto</string>
+    <string name="will_delete_error">No se pudo completar la eliminación del testamento y sus archivos adjuntos.</string>
 </resources>

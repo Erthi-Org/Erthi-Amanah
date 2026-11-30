@@ -192,4 +192,5 @@
     <string name="backup_replace_warning">Bei erfolgreicher Wiederherstellung werden deine aktuellen Wasiyyati-Daten ersetzt. Sichere deine aktuellen Daten separat, bevor du fortfährst.</string>
     <string name="backup_replace_action">Wiederherstellen und ersetzen</string>
     <string name="documents_replace_attachment">Anhang ersetzen</string>
+    <string name="will_delete_error">Das Testament und seine Anhänge konnten nicht vollständig gelöscht werden.</string>
 </resources>

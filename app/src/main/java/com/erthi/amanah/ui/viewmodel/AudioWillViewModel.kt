@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.lifecycle.ViewModel
 import com.erthi.amanah.R
 import com.erthi.amanah.data.db.dao.WillDao
+import com.erthi.amanah.data.db.deleteWithMedia
 import com.erthi.amanah.data.db.entity.WillEntity
 import com.erthi.amanah.data.security.CryptoManager
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -103,43 +104,25 @@ class AudioWillViewModel @Inject constructor(
         val will = willDao.getWillById(audio.willId) ?: return@withContext
         val stored = will.audioPath?.let(::File)?.canonicalFile ?: return@withContext
         if (stored != audio.file.canonicalFile) return@withContext
-        withContext(NonCancellable) {
-            willDao.deleteWill(will)
-            audio.file.delete()
-        }
+        willDao.deleteWithMedia(will, context.filesDir)
     }
 
     // MediaPlayer needs a local plaintext file. The caller deletes it after playback.
-    internal suspend fun decryptAudioToTemp(encFile: File): File? = withContext(Dispatchers.IO) {
-        val directory = File(context.cacheDir, PLAYBACK_DIRECTORY).apply { mkdirs() }
+    internal suspend fun decryptAudioToTemp(encFile: File): File? {
         var temp: File? = null
         var complete = false
         try {
-            require(encFile.length() in 36..MAX_PLAYBACK_BYTES)
-            val result = File.createTempFile("playback-", ".3gp", directory).also { temp = it }
-            DataInputStream(encFile.inputStream().buffered()).use { input ->
-                val magic = ByteArray(8).also(input::readFully)
-                result.outputStream().buffered().use { output ->
-                    when (String(magic, Charsets.US_ASCII)) {
-                        "WASI_AUD" -> {
-                            val iv = ByteArray(12).also(input::readFully)
-                            val ciphertext = input.readBytes()
-                            val plain = crypto.decrypt(CryptoManager.EncryptedData(iv, ciphertext))
-                            try {
-                                output.write(plain)
-                            } finally {
-                                plain.fill(0)
-                            }
-                        }
-                        "WASI_AU2" -> {
-                            val chunks = input.readInt()
-                            require(chunks in 1..MAX_CHUNK_COUNT)
-                            repeat(chunks) {
-                                currentCoroutineContext().ensureActive()
+            val decoded = withContext(Dispatchers.IO) {
+                val directory = File(context.cacheDir, PLAYBACK_DIRECTORY).apply { mkdirs() }
+                require(encFile.length() in 36..MAX_PLAYBACK_BYTES)
+                val result = File.createTempFile("playback-", ".3gp", directory).also { temp = it }
+                DataInputStream(encFile.inputStream().buffered()).use { input ->
+                    val magic = ByteArray(8).also(input::readFully)
+                    result.outputStream().buffered().use { output ->
+                        when (String(magic, Charsets.US_ASCII)) {
+                            "WASI_AUD" -> {
                                 val iv = ByteArray(12).also(input::readFully)
-                                val size = input.readInt()
-                                require(size in 16..MAX_PLAYBACK_CHUNK_BYTES)
-                                val ciphertext = ByteArray(size).also(input::readFully)
+                                val ciphertext = input.readBytes()
                                 val plain = crypto.decrypt(CryptoManager.EncryptedData(iv, ciphertext))
                                 try {
                                     output.write(plain)
@@ -147,18 +130,36 @@ class AudioWillViewModel @Inject constructor(
                                     plain.fill(0)
                                 }
                             }
-                            require(input.read() == -1)
+                            "WASI_AU2" -> {
+                                val chunks = input.readInt()
+                                require(chunks in 1..MAX_CHUNK_COUNT)
+                                repeat(chunks) {
+                                    currentCoroutineContext().ensureActive()
+                                    val iv = ByteArray(12).also(input::readFully)
+                                    val size = input.readInt()
+                                    require(size in 16..MAX_PLAYBACK_CHUNK_BYTES)
+                                    val ciphertext = ByteArray(size).also(input::readFully)
+                                    val plain = crypto.decrypt(CryptoManager.EncryptedData(iv, ciphertext))
+                                    try {
+                                        output.write(plain)
+                                    } finally {
+                                        plain.fill(0)
+                                    }
+                                }
+                                require(input.read() == -1)
+                            }
+                            else -> error("Unsupported audio archive")
                         }
-                        else -> error("Unsupported audio archive")
                     }
                 }
+                result
             }
             complete = true
-            result
+            return decoded
         } catch (e: CancellationException) {
             throw e
         } catch (_: Exception) {
-            null
+            return null
         } finally {
             if (!complete) temp?.delete()
         }

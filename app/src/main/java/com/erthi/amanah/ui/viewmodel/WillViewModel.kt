@@ -1,12 +1,15 @@
 package com.erthi.amanah.ui.viewmodel
 
+import android.content.Context
 import android.util.Base64
+import com.erthi.amanah.data.db.deleteWithMedia
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.erthi.amanah.data.db.dao.WillDao
 import com.erthi.amanah.data.db.entity.WillEntity
 import com.erthi.amanah.data.security.CryptoManager
 import dagger.hilt.android.lifecycle.HiltViewModel
+import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.SharingStarted
@@ -21,6 +24,7 @@ private const val ENC_PREFIX = "[enc]"
 
 @HiltViewModel
 class WillViewModel @Inject constructor(
+    @ApplicationContext private val context: Context,
     private val willDao: WillDao,
     private val cryptoManager: CryptoManager,
 ) : ViewModel() {
@@ -72,8 +76,16 @@ class WillViewModel @Inject constructor(
         }
     }
 
-    fun deleteWill(will: WillEntity) {
-        viewModelScope.launch { willDao.deleteWill(will) }
+    fun deleteWill(will: WillEntity, onFailure: () -> Unit) {
+        viewModelScope.launch {
+            try {
+                willDao.deleteWithMedia(will, context.filesDir)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                onFailure()
+            }
+        }
     }
 
     private fun WillEntity.withDecryptedContent(): WillEntity {

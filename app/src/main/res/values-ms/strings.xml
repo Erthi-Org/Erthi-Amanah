@@ -192,4 +192,5 @@
     <string name="backup_replace_warning">Pemulihan yang berjaya akan menggantikan data Wasiyyati semasa. Simpan sandaran berasingan bagi data semasa sebelum meneruskan.</string>
     <string name="backup_replace_action">Pulihkan dan gantikan</string>
     <string name="documents_replace_attachment">Gantikan lampiran</string>
+    <string name="will_delete_error">Wasiat dan lampirannya tidak dapat dipadam sepenuhnya.</string>
 </resources>

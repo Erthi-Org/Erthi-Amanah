@@ -192,4 +192,5 @@
     <string name="backup_replace_warning">Kapag matagumpay ang pag-restore, papalitan ang kasalukuyan mong data sa Wasiyyati. Itabi ang hiwalay na backup ng kasalukuyang data bago magpatuloy.</string>
     <string name="backup_replace_action">I-restore at palitan</string>
     <string name="documents_replace_attachment">Palitan ang kalakip</string>
+    <string name="will_delete_error">Hindi nakumpleto ang pagbura ng habilin at mga kalakip nito.</string>
 </resources>

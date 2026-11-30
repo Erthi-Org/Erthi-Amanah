@@ -5,6 +5,8 @@ import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.erthi.amanah.data.db.ErthiDatabase
+import com.erthi.amanah.data.db.deleteWithMedia
+import com.erthi.amanah.data.db.entity.WillEntity
 import com.erthi.amanah.data.security.CryptoManager
 import com.erthi.amanah.ui.viewmodel.AudioWillViewModel
 import kotlinx.coroutines.runBlocking
@@ -12,6 +14,7 @@ import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import java.io.File
@@ -53,8 +56,12 @@ class AudioWillPersistenceTest {
             assertNull(viewModel.decryptAudioToTemp(saved.file))
             assertEquals(emptyList<String>(), playbackDirectory?.list()?.toList())
 
+            val shared = WillEntity(title = "Shared synthetic audio", content = "", audioPath = saved.file.absolutePath)
+            val sharedId = db.willDao().insertWill(shared)
             viewModel.discardSavedAudio(saved)
             assertNull(db.willDao().getWillById(saved.willId))
+            assertTrue(saved.file.exists())
+            db.willDao().deleteWithMedia(shared.copy(id = sharedId), context.filesDir)
             assertFalse(saved.file.exists())
         } finally {
             playback?.delete()

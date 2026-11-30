@@ -181,4 +181,5 @@
     <string name="backup_replace_warning">إذا نجحت الاستعادة، فستستبدل النسخة الاحتياطية بياناتك الحالية في وصيتي. احتفظ بنسخة منفصلة من البيانات الحالية قبل المتابعة.</string>
     <string name="backup_replace_action">استعادة واستبدال</string>
     <string name="documents_replace_attachment">استبدال المرفق</string>
+    <string name="will_delete_error">تعذّر إتمام حذف الوصية ومرفقاتها.</string>
 </resources>
