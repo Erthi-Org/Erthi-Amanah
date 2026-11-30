@@ -444,12 +444,12 @@ class RestoreFaultLabTest {
         // The host guarantees this package first ran on a fresh emulator for this lab.
         docs.listFiles().orEmpty().filter { it.name.startsWith("rollback-") }.forEach { check(it.delete()) }
         db.willDao().insertWill(WillEntity(title = label, content = fields.enc("$label will body")))
-        db.beneficiaryDao().insertBeneficiary(fields.encrypt(BeneficiaryEntity(fullName = "$label beneficiary", relation = "synthetic")))
-        db.vaultItemDao().insert(VaultItemEntity(serviceName = vault.encrypt(label), password = vault.encrypt("$label fixture password")))
+        db.beneficiaryDao().insertBeneficiary(fields.encrypt(BeneficiaryEntity(fullName = "$label beneficiary", relation = "synthetic", canAccessWill = true, createdAt = CREATED, updatedAt = UPDATED)))
+        db.vaultItemDao().insert(VaultItemEntity(serviceName = vault.encrypt(label), password = vault.encrypt("$label fixture password"), createdAt = CREATED, updatedAt = UPDATED))
         repeat(2) { index ->
             val file = File(docs, "$label-$index.wasi_doc")
             file.outputStream().use { crypto.encryptDocument(documentBytes(label, index, documentSize).inputStream(), it) {} }
-            db.documentDao().insertDocument(DocumentEntity(title = "$index", filePath = file.absolutePath))
+            db.documentDao().insertDocument(DocumentEntity(title = "$index", filePath = file.absolutePath, createdAt = CREATED, updatedAt = UPDATED))
         }
     }
 
@@ -459,12 +459,19 @@ class RestoreFaultLabTest {
         assertEquals("$label will body", fields.dec(will.content))
         val beneficiary = db.beneficiaryDao().getAllBeneficiaries().first().single()
         assertEquals("$label beneficiary", fields.decrypt(beneficiary).fullName)
+        assertEquals(CREATED, beneficiary.createdAt)
+        assertEquals(UPDATED, beneficiary.updatedAt)
+        assertTrue(beneficiary.canAccessWill)
         val item = db.vaultItemDao().getAllItems().first().single()
         assertEquals("$label fixture password", vault.decrypt(item.password))
+        assertEquals(CREATED, item.createdAt)
+        assertEquals(UPDATED, item.updatedAt)
 
         val documents = db.documentDao().getAllDocuments().first().sortedBy { it.title }
         assertEquals(listOf("0", "1"), documents.map { it.title })
         documents.forEachIndexed { index, row ->
+            assertEquals(CREATED, row.createdAt)
+            assertEquals(UPDATED, row.updatedAt)
             val file = File(row.filePath).canonicalFile
             assertEquals(docs.canonicalFile, file.parentFile)
             val bytes = file.readBytes()
@@ -481,6 +488,8 @@ class RestoreFaultLabTest {
     }
 
     private companion object {
+        const val CREATED = 1_704_067_200_000L
+        const val UPDATED = CREATED + 42_000L
         const val PIN = "826471"
         const val PASSPHRASE = "synthetic process death laboratory"
     }

@@ -544,6 +544,7 @@ class BackupViewModel @Inject constructor(
                 JSONObject().apply {
                     put("title", doc.title); put("category", doc.category)
                     put("mimeType", doc.mimeType); put("notes", doc.notes)
+                    put("createdAt", doc.createdAt); put("updatedAt", doc.updatedAt)
                     if (doc.filePath.isNotEmpty()) {
                         val f = File(doc.filePath)
                         require(f.isFile) { "ملف مرفق غير متاح للنسخ الاحتياطي" }
@@ -567,7 +568,7 @@ class BackupViewModel @Inject constructor(
                     put("recoveryPhone", vaultBackupField(v.recoveryPhone, portable))
                     put("recoveryCodes", vaultBackupField(v.recoveryCodes, portable))
                     put("notes", vaultBackupField(v.notes, portable))
-                    put("updatedAt", v.updatedAt)
+                    put("createdAt", v.createdAt); put("updatedAt", v.updatedAt)
                 }
             }))
         }.toString()
@@ -1373,6 +1374,8 @@ class BackupViewModel @Inject constructor(
                 filePath = restoredFilePath,
                 mimeType = doc.optString("mimeType", "application/octet-stream"),
                 notes = doc.optString("notes", ""),
+                createdAt = doc.optLong("createdAt", System.currentTimeMillis()),
+                updatedAt = doc.optLong("updatedAt", System.currentTimeMillis()),
             ))
         }
     }
@@ -1401,6 +1404,8 @@ class BackupViewModel @Inject constructor(
                 description = protect(d.optString("description", "")),
                 evidence = protect(d.optString("evidence", "")),
                 status = RepaymentStatus.valueOf(d.getString("status")),
+                createdAt = d.optLong("createdAt", System.currentTimeMillis()),
+                updatedAt = d.optLong("updatedAt", System.currentTimeMillis()),
             ))
         }
     }
@@ -1418,6 +1423,8 @@ class BackupViewModel @Inject constructor(
                 location = protect(a.optString("location", "")),
                 accountReference = protect(a.optString("accountReference", "")),
                 notes = protect(a.optString("notes", "")),
+                createdAt = a.optLong("createdAt", System.currentTimeMillis()),
+                updatedAt = a.optLong("updatedAt", System.currentTimeMillis()),
             ))
         }
     }
@@ -1432,6 +1439,8 @@ class BackupViewModel @Inject constructor(
                 itemDescription = protect(e.getString("itemDescription")),
                 returnInstructions = protect(e.optString("returnInstructions", "")),
                 evidence = protect(e.optString("evidence", "")),
+                createdAt = e.optLong("createdAt", System.currentTimeMillis()),
+                updatedAt = e.optLong("updatedAt", System.currentTimeMillis()),
             ))
         }
     }
@@ -1450,6 +1459,8 @@ class BackupViewModel @Inject constructor(
                 emergencyPriority = b.optInt("emergencyPriority", 0),
                 canAccessWill = b.optBoolean("canAccessWill", false),
                 notes = protect(b.optString("notes", "")),
+                createdAt = b.optLong("createdAt", System.currentTimeMillis()),
+                updatedAt = b.optLong("updatedAt", System.currentTimeMillis()),
             ))
         }
     }
@@ -1465,6 +1476,8 @@ class BackupViewModel @Inject constructor(
                 subscriptionCost = da.optDouble("subscriptionCost", 0.0).takeIf { it > 0.0 },
                 currency = da.optString("currency", "EGP"),
                 notes = protect(da.optString("notes", "")),
+                createdAt = da.optLong("createdAt", System.currentTimeMillis()),
+                updatedAt = da.optLong("updatedAt", System.currentTimeMillis()),
             ))
         }
     }
@@ -1496,6 +1509,7 @@ class BackupViewModel @Inject constructor(
                 recoveryPhone = encOrRaw(v.optString("recoveryPhone", "")),
                 recoveryCodes = encOrRaw(v.optString("recoveryCodes", "")),
                 notes = encOrRaw(v.optString("notes", "")),
+                createdAt = v.optLong("createdAt", System.currentTimeMillis()),
                 updatedAt = v.optLong("updatedAt", System.currentTimeMillis()),
             ))
         }
@@ -1505,6 +1519,7 @@ class BackupViewModel @Inject constructor(
 
     private fun buildDebtsArray(debts: List<DebtEntity>, portable: Boolean) = JSONArray(debts.map { d ->
         JSONObject().apply {
+            put("createdAt", d.createdAt); put("updatedAt", d.updatedAt)
             put("direction", d.direction.name)
             put("personName", if (portable) d.personName.dec() else d.personName)
             put("amount", d.amount); put("currency", d.currency)
@@ -1517,6 +1532,7 @@ class BackupViewModel @Inject constructor(
 
     private fun buildAssetsArray(assets: List<AssetEntity>, portable: Boolean) = JSONArray(assets.map { a ->
         JSONObject().apply {
+            put("createdAt", a.createdAt); put("updatedAt", a.updatedAt)
             put("type", a.type.name)
             put("name", if (portable) a.name.dec() else a.name)
             put("description", if (portable) a.description.dec() else a.description)
@@ -1529,6 +1545,7 @@ class BackupViewModel @Inject constructor(
 
     private fun buildEntrustedArray(entrusted: List<EntrustedEntity>, portable: Boolean) = JSONArray(entrusted.map { e ->
         JSONObject().apply {
+            put("createdAt", e.createdAt); put("updatedAt", e.updatedAt)
             put("ownerName", if (portable) e.ownerName.dec() else e.ownerName)
             put("ownerPhone", if (portable) e.ownerPhone.dec() else e.ownerPhone)
             put("itemDescription", if (portable) e.itemDescription.dec() else e.itemDescription)
@@ -1539,6 +1556,7 @@ class BackupViewModel @Inject constructor(
 
     private fun buildBeneficiariesArray(beneficiaries: List<BeneficiaryEntity>, portable: Boolean) = JSONArray(beneficiaries.map { b ->
         JSONObject().apply {
+            put("createdAt", b.createdAt); put("updatedAt", b.updatedAt)
             put("fullName", if (portable) b.fullName.dec() else b.fullName)
             put("relation", b.relation)
             put("phone", if (portable) b.phone.dec() else b.phone)
@@ -1552,6 +1570,7 @@ class BackupViewModel @Inject constructor(
 
     private fun buildDigitalAccountsArray(accounts: List<DigitalAccountEntity>, portable: Boolean) = JSONArray(accounts.map { da ->
         JSONObject().apply {
+            put("createdAt", da.createdAt); put("updatedAt", da.updatedAt)
             put("platform", if (portable) da.platform.dec() else da.platform)
             put("accountIdentifier", if (portable) da.accountIdentifier.dec() else da.accountIdentifier)
             put("instructions", if (portable) da.instructions.dec() else da.instructions)
