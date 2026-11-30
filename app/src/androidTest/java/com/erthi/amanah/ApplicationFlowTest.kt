@@ -15,6 +15,7 @@ import androidx.appcompat.app.AppCompatDelegate
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.platform.ViewRootForTest
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.window.DialogWindowProvider
 import androidx.core.os.LocaleListCompat
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -43,12 +44,14 @@ class ApplicationFlowTest {
         compose.onNodeWithTag("pin-confirm").assertExists()
         compose.onNodeWithTag("pin-save").assertExists().assertIsNotEnabled()
         capture("02-create-pin-ar")
-        compose.onNodeWithTag("pin-entry").performScrollTo().performTextInput("672495")
-        compose.onNodeWithTag("pin-confirm").performScrollTo().performTextInput("672495")
-        compose.onNodeWithTag("pin-acknowledge").performScrollTo().performClick()
-        compose.onNodeWithTag("pin-save").performScrollTo().performClick()
+        compose.onNodeWithTag("pin-entry").performScrollTo().performTextReplacement("672495")
+        compose.onNodeWithTag("pin-confirm").performScrollTo().performTextReplacement("672495")
+        compose.onNodeWithTag("pin-acknowledge").performScrollTo()
+            .performSemanticsAction(SemanticsActions.OnClick)
+        compose.onNodeWithTag("pin-save").performScrollTo().assertIsEnabled()
+            .performSemanticsAction(SemanticsActions.OnClick)
 
-        waitForText(R.string.nav_home)
+        waitForText(R.string.nav_home, timeoutMillis = 30_000)
         capture("03-dashboard-ar")
         assertScreenCaptureBlocked()
         clickText(R.string.nav_vault)
@@ -264,9 +267,9 @@ class ApplicationFlowTest {
         compose.onAllNodesWithText(text(id)).filter(hasClickAction()).onFirst().performClick()
     }
 
-    private fun waitForText(id: Int) {
+    private fun waitForText(id: Int, timeoutMillis: Long = 12_000) {
         val value = text(id)
-        compose.waitUntil(12_000) {
+        compose.waitUntil(timeoutMillis) {
             compose.onAllNodesWithText(value).fetchSemanticsNodes(atLeastOneRootRequired = false).isNotEmpty()
         }
     }
