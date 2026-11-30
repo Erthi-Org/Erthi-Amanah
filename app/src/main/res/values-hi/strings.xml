@@ -191,4 +191,5 @@
     <string name="backup_replace_title">बैकअप बहाल करें</string>
     <string name="backup_replace_warning">बैकअप सफलतापूर्वक बहाल होने पर Wasiyyati का मौजूदा डेटा बदल जाएगा। आगे बढ़ने से पहले मौजूदा डेटा का अलग बैकअप बनाएँ।</string>
     <string name="backup_replace_action">बहाल करें और बदलें</string>
+    <string name="documents_replace_attachment">अटैचमेंट बदलें</string>
 </resources>

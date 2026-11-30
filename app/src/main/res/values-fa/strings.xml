@@ -191,4 +191,5 @@
     <string name="will_save_error">باز کردن یا ذخیرهٔ وصیت‌نامه ممکن نبود. دوباره آن را باز کنید و تلاش کنید.</string>
     <string name="will_encrypted_body">متن وصیت‌نامه هنگام ذخیره روی دستگاه رمزگذاری می‌شود.</string>
     <string name="will_save_final">ذخیرهٔ وصیت‌نامهٔ نهایی</string>
+    <string name="documents_replace_attachment">جایگزینی پیوست</string>
 </resources>

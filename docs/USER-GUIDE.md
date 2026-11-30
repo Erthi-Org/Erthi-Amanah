@@ -27,3 +27,5 @@
 ## التطوير | Development
 
 Use JDK 17, Android SDK 35 and the checked-in Gradle wrapper. Run `./gradlew testDebugUnitTest assembleDebug lintDebug` and `./gradlew connectedDebugAndroidTest` with a connected emulator. Use Android 26 and 35 installation evidence, synthetic data and the recorded app packages. The checked-in Room migration routes 1→2, 1→3 and 2→3 are independent of APK versionCode. [Testing](../TESTING.md) · [Architecture](../ARCHITECTURE.md) · [Security](../SECURITY.md) · [Performance](PERFORMANCE.md)
+
+**استبدال مرفق | Replace an attachment.** اختر رمز المرفق في بطاقة المستند ثم اختر الملف الجديد. يبقى المستند الحالي متاحًا عند إلغاء الاختيار أو فشل قراءة الملف الجديد. Use the attachment action on the document card to select a replacement. The app checks the encrypted write before changing the record. A cancelled or failed selection keeps the original.

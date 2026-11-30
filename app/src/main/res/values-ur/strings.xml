@@ -191,4 +191,5 @@
     <string name="backup_replace_title">بیک اپ بحال کریں</string>
     <string name="backup_replace_warning">کامیاب بحالی وصیتی میں موجودہ ڈیٹا کو بدل دے گی۔ آگے بڑھنے سے پہلے موجودہ ڈیٹا کا الگ بیک اپ محفوظ کریں۔</string>
     <string name="backup_replace_action">بحال اور تبدیل کریں</string>
+    <string name="documents_replace_attachment">منسلک فائل بدلیں</string>
 </resources>

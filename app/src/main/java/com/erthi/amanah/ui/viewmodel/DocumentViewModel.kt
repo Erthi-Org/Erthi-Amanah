@@ -3,9 +3,13 @@ package com.erthi.amanah.ui.viewmodel
 import android.content.Context
 import android.net.Uri
 import android.provider.OpenableColumns
+import android.system.Os
+import android.system.OsConstants
 import com.erthi.amanah.R
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.erthi.amanah.data.backup.RestoreFiles
+import com.erthi.amanah.data.backup.readDocumentStream
 import com.erthi.amanah.data.db.dao.DocumentDao
 import com.erthi.amanah.data.db.entity.DocumentEntity
 import com.erthi.amanah.data.security.CryptoManager
@@ -28,10 +32,13 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.withLock
 import java.io.File
 import java.io.IOException
 import java.nio.file.Files
 import java.nio.file.StandardCopyOption.ATOMIC_MOVE
+import java.security.DigestOutputStream
+import java.security.MessageDigest
 import java.util.UUID
 import javax.inject.Inject
 
@@ -57,6 +64,14 @@ class DocumentViewModel @Inject constructor(
 
     fun addDocumentWithFile(contentUri: Uri, title: String, category: String, notes: String) {
         if (title.isBlank()) return
+        saveAttachment(contentUri, DocumentEntity(title = title, category = category, filePath = "", notes = notes))
+    }
+
+    fun replaceAttachment(document: DocumentEntity, contentUri: Uri) {
+        saveAttachment(contentUri, document)
+    }
+
+    private fun saveAttachment(contentUri: Uri, document: DocumentEntity) {
         viewModelScope.launch(Dispatchers.IO) {
             var staging: File? = null
             var published: File? = null
@@ -74,24 +89,38 @@ class DocumentViewModel @Inject constructor(
                 val mimeType = context.contentResolver.getType(contentUri) ?: "application/octet-stream"
                 val partialFile = File.createTempFile(".attachment-", ".part", docsDir)
                 staging = partialFile
-                val input = context.contentResolver.openInputStream(contentUri)
-                    ?: throw IOException("Document provider returned no stream")
-                input.use {
+                val digest = MessageDigest.getInstance("SHA-256")
+                context.contentResolver.readDocumentStream(contentUri) { input ->
                     partialFile.outputStream().use { output ->
-                        crypto.encryptDocument(input, output) { coroutineContext.ensureActive() }
+                        crypto.encryptDocument(input, DigestOutputStream(output, digest)) { coroutineContext.ensureActive() }
                         output.fd.sync()
                     }
                 }
+                val written = digest.digest().joinToString("") { "%02x".format(it) }
+                check(RestoreFiles.sha256(partialFile) == written) { "Persisted attachment differs from the encrypted write" }
                 coroutineContext.ensureActive()
-                // Keep the insert and its success bookkeeping together if the screen closes.
-                withContext(NonCancellable) {
-                    Files.move(partialFile.toPath(), destFile.toPath(), ATOMIC_MOVE)
-                    published = destFile
-                    documentDao.insertDocument(
-                        DocumentEntity(title = title, category = category, filePath = destFile.absolutePath,
-                            mimeType = mimeType, notes = notes)
-                    )
-                    published = null
+                RestoreFiles.mutex.withLock {
+                    // Keep publication and the row update together if the screen closes.
+                    withContext(NonCancellable) {
+                        Files.move(partialFile.toPath(), destFile.toPath(), ATOMIC_MOVE)
+                        published = destFile
+                        val directory = Os.open(docsDir.absolutePath, OsConstants.O_RDONLY, 0)
+                        try {
+                            Os.fsync(directory)
+                        } finally {
+                            Os.close(directory)
+                        }
+                        if (document.id == 0L) {
+                            documentDao.insertDocument(document.copy(filePath = destFile.absolutePath, mimeType = mimeType))
+                        } else {
+                            check(documentDao.replaceAttachment(
+                                document.id, document.filePath, document.updatedAt, destFile.absolutePath, mimeType,
+                                System.currentTimeMillis(),
+                            ) == 1) { "The document changed before replacement" }
+                        }
+                        published = null
+                        removeUnreferencedAttachment(document.filePath, docsDir)
+                    }
                 }
             } catch (e: CancellationException) {
                 throw e
@@ -146,12 +175,12 @@ class DocumentViewModel @Inject constructor(
     fun delete(doc: DocumentEntity) {
         viewModelScope.launch(Dispatchers.IO) {
             try {
-                withContext(NonCancellable) {
-                    documentDao.deleteDocument(doc)
-                    if (doc.filePath.isNotEmpty()) {
-                        val docsDir = File(context.filesDir, "documents").canonicalFile
-                        val file = File(doc.filePath).canonicalFile
-                        if (file.parentFile == docsDir) Files.deleteIfExists(file.toPath())
+                RestoreFiles.mutex.withLock {
+                    withContext(NonCancellable) {
+                        check(documentDao.deleteDocumentVersion(doc.id, doc.filePath, doc.updatedAt) == 1) {
+                            "The document changed before deletion"
+                        }
+                        removeUnreferencedAttachment(doc.filePath, File(context.filesDir, "documents"))
                     }
                 }
             } catch (e: CancellationException) {
@@ -162,4 +191,12 @@ class DocumentViewModel @Inject constructor(
         }
     }
 
+    private suspend fun removeUnreferencedAttachment(path: String, directory: File) {
+        if (path.isEmpty()) return
+        val file = File(path).canonicalFile
+        if (file.parentFile == directory.canonicalFile &&
+            documentDao.getAttachmentPaths().none { File(it).canonicalFile == file }) {
+            Files.deleteIfExists(file.toPath())
+        }
+    }
 }

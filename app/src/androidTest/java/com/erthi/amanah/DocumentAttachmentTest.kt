@@ -12,6 +12,7 @@ import com.erthi.amanah.ui.viewmodel.DocumentViewModel
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
@@ -63,6 +64,43 @@ class DocumentAttachmentTest {
                 assertEquals(listOf(document), dao.getAllDocuments().first())
             }
             assertEquals(setOf(file.name), docsDir.list().orEmpty().toSet() - existing)
+
+            val failedReplacement = async(start = CoroutineStart.UNDISPATCHED) {
+                withTimeout(25_000) { vm.errorEvent.first() }
+            }
+            vm.replaceAttachment(document, Uri.fromFile(oversized))
+            assertTrue(failedReplacement.await().isNotBlank())
+            assertEquals(document, dao.getAllDocuments().first().single())
+            assertArrayEquals(raw, file.readBytes())
+
+            val replacementImage = Bitmap.createBitmap(8, 4, Bitmap.Config.ARGB_8888)
+            try {
+                source.outputStream().use { assertTrue(replacementImage.compress(Bitmap.CompressFormat.PNG, 100, it)) }
+            } finally {
+                replacementImage.recycle()
+            }
+            vm.replaceAttachment(document, Uri.fromFile(source))
+            val replaced = withTimeout(15_000) {
+                dao.getAllDocuments().first { rows -> rows.singleOrNull()?.filePath != document.filePath }
+            }.single()
+            assertEquals(document.id, replaced.id)
+            assertEquals(document.createdAt, replaced.createdAt)
+            assertEquals(document.title, replaced.title)
+            assertEquals(document.notes, replaced.notes)
+            val replacedPreview = vm.preview(replaced).getOrThrow()
+            try {
+                assertEquals(8, replacedPreview.width)
+            } finally {
+                replacedPreview.recycle()
+            }
+            withTimeout(5_000) { while (file.exists()) delay(25) }
+            assertEquals(setOf(File(replaced.filePath).name), docsDir.list().orEmpty().toSet() - existing)
+
+            vm.delete(replaced)
+            withTimeout(5_000) {
+                dao.getAllDocuments().first { it.isEmpty() }
+                while (File(replaced.filePath).exists()) delay(25)
+            }
         } finally {
             viewModel?.viewModelScope?.cancel()
             db.close()

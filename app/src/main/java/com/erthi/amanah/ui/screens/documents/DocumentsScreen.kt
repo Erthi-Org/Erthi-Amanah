@@ -73,6 +73,13 @@ fun DocumentsScreen(
         )
     }
 
+    var pendingReplacement by remember { mutableStateOf<DocumentEntity?>(null) }
+    val replacementPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        val document = pendingReplacement
+        pendingReplacement = null
+        if (uri != null && document != null) viewModel.replaceAttachment(document, uri)
+    }
+
     val filePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         // uri is null when user cancels — do not show dialog in that case unless already shown
         if (uri != null) {
@@ -134,7 +141,13 @@ fun DocumentsScreen(
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 items(documents, key = { it.id }) { doc ->
-                    DocumentCard(doc, onDelete = { pendingDeletion = doc }, onPreview = { previewDocument = doc })
+                    DocumentCard(
+                        doc, onDelete = { pendingDeletion = doc }, onPreview = { previewDocument = doc },
+                        onAttach = {
+                            pendingReplacement = doc
+                            replacementPicker.launch(arrayOf("*/*"))
+                        },
+                    )
                 }
                 item { Spacer(Modifier.height(72.dp)) }
             }
@@ -143,7 +156,7 @@ fun DocumentsScreen(
 }
 
 @Composable
-private fun DocumentCard(doc: DocumentEntity, onDelete: () -> Unit, onPreview: () -> Unit) {
+private fun DocumentCard(doc: DocumentEntity, onDelete: () -> Unit, onPreview: () -> Unit, onAttach: () -> Unit) {
     Card(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(12.dp),
@@ -172,6 +185,10 @@ private fun DocumentCard(doc: DocumentEntity, onDelete: () -> Unit, onPreview: (
                 IconButton(onClick = onPreview) {
                     OrnamentalIcon(Icons.Default.Visibility, stringResource(R.string.preview_open), tint = RoyalGoldLight)
                 }
+            }
+            IconButton(onClick = onAttach) {
+                val label = if (hasFile) R.string.documents_replace_attachment else R.string.documents_attach
+                OrnamentalIcon(Icons.Default.AttachFile, stringResource(label), tint = DocumentsColor)
             }
             IconButton(onClick = onDelete) {
                 OrnamentalIcon(Icons.Default.Delete, stringResource(R.string.btn_delete), tint = EmergencyRed, modifier = Modifier.size(20.dp))

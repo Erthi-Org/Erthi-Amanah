@@ -12,6 +12,7 @@ import java.io.DataInputStream
 import java.io.File
 import java.io.FileNotFoundException
 import java.io.IOException
+import java.io.InputStream
 
 /** Providers transfer sealed archives. The caller keeps the crypto keys and handles restore. */
 internal interface EncryptedArchiveProvider<Source, Destination> {
@@ -24,20 +25,15 @@ internal class AndroidDocumentArchiveProvider(
 ) : EncryptedArchiveProvider<Uri, Uri> {
     override suspend fun read(source: Uri, consume: suspend (DataInputStream) -> Unit) =
         withContext(Dispatchers.IO) {
-            withDocumentClient(source) { client ->
-                client?.openTypedAssetFileDescriptor(source, "*/*", null).use { descriptor ->
-                    val input = if (client != null) descriptor?.createInputStream()
-                    else context.contentResolver.openInputStream(source)
-                    if (input == null) throw FileNotFoundException("Document provider returned no input stream")
-                    DataInputStream(input.buffered()).use { consume(it) }
-                }
+            context.contentResolver.readDocumentStream(source) { input ->
+                DataInputStream(input.buffered()).use { consume(it) }
             }
         }
 
     override suspend fun write(destination: Uri, archive: File) = withContext(Dispatchers.IO) {
         val job = currentCoroutineContext()
         job.ensureActive()
-        withDocumentClient(destination) { client ->
+        context.contentResolver.withDocumentClient(destination) { client ->
             client?.openAssetFile(destination, "wt").use { descriptor ->
                 val stream = if (client != null) descriptor?.createOutputStream()
                 else context.contentResolver.openOutputStream(destination, "wt")
@@ -57,16 +53,27 @@ internal class AndroidDocumentArchiveProvider(
         }
     }
 
-    private suspend fun withDocumentClient(uri: Uri, transfer: suspend (ContentProviderClient?) -> Unit) {
-        if (uri.scheme != ContentResolver.SCHEME_CONTENT) {
-            transfer(null)
-            return
+}
+
+internal suspend fun ContentResolver.readDocumentStream(source: Uri, consume: suspend (InputStream) -> Unit) {
+    withDocumentClient(source) { client ->
+        client?.openTypedAssetFileDescriptor(source, "*/*", null).use { descriptor ->
+            val stream = if (client != null) descriptor?.createInputStream() else openInputStream(source)
+            if (stream == null) throw FileNotFoundException("Document provider returned no input stream")
+            stream.use { consume(it) }
         }
-        // A stable provider reference can make Android stop the app when a remote provider dies.
-        val client = context.contentResolver.acquireUnstableContentProviderClient(uri)
-            ?: throw FileNotFoundException("Document provider is unavailable")
-        client.use { transfer(it) }
     }
+}
+
+private suspend fun ContentResolver.withDocumentClient(uri: Uri, transfer: suspend (ContentProviderClient?) -> Unit) {
+    if (uri.scheme != ContentResolver.SCHEME_CONTENT) {
+        transfer(null)
+        return
+    }
+    // A stable provider reference can make Android stop the app when a remote provider dies.
+    val client = acquireUnstableContentProviderClient(uri)
+        ?: throw FileNotFoundException("Document provider is unavailable")
+    client.use { transfer(it) }
 }
 
 internal class GoogleDriveArchiveProvider(

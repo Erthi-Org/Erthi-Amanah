@@ -191,4 +191,5 @@
     <string name="backup_replace_title">Restaurer une sauvegarde</string>
     <string name="backup_replace_warning">Si la restauration réussit, elle remplace vos données actuelles dans Wasiyyati. Enregistrez une sauvegarde distincte de vos données avant de continuer.</string>
     <string name="backup_replace_action">Restaurer et remplacer</string>
+    <string name="documents_replace_attachment">Remplacer la pièce jointe</string>
 </resources>
