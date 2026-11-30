@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="backup_processing">Processing…</string>
+    <string name="backup_device_section">Device-bound backup</string>
+    <string name="backup_encryption_label">Encryption</string>
+    <string name="backup_device_crypto">AES-256-GCM with this installation’s Android Keystore key</string>
+    <string name="backup_export_device">Create device-bound backup</string>
+    <string name="backup_import_device">Restore device-bound backup</string>
+    <string name="backup_portable_section">Passphrase-protected backup</string>
+    <string name="backup_portable_crypto">AES-256-GCM and PBKDF2-SHA256 (310,000 iterations)</string>
+    <string name="backup_export_portable">Create portable backup</string>
+    <string name="backup_import_portable">Restore portable backup</string>
+    <string name="backup_passphrase">Backup passphrase</string>
+    <string name="backup_passphrase_new_hint">Use at least %1$d characters and keep the passphrase somewhere safe. You will need it to restore this backup.</string>
+    <string name="backup_passphrase_existing_hint">Enter the passphrase you used to create this backup.</string>
+    <string name="backup_passphrase_confirm">Confirm passphrase</string>
+    <string name="backup_passphrase_mismatch">The passphrases do not match</string>
+    <string name="backup_encrypt_and_save">Encrypt and save</string>
+    <string name="backup_show_passphrase">Show passphrase</string>
+    <string name="backup_hide_passphrase">Hide passphrase</string>
+    <string name="backup_export_done">Encrypted backup exported (%1$d KiB).</string>
+    <string name="backup_restore_done">Restore completed.</string>
+    <string name="backup_error_write">Could not export the backup. Check storage space and write access to the destination.</string>
+    <string name="backup_error_read">Could not read the file. Check access and select it again.</string>
+    <string name="backup_error_restore">Could not restore the backup. Check the file, passphrase, and storage space.</string>
+    <string name="backup_error_original_device">Could not decrypt the backup. Use the original installation that holds its key.</string>
+    <string name="backup_error_legacy_document_key">Could not read a historical document. Restoring this backup requires the original device, its key, and documents.</string>
+    <string name="backup_error_use_portable">This is a portable backup. Choose Restore portable backup.</string>
+    <string name="backup_error_passphrase">The passphrase is too short. Check the portable backup instructions.</string>
+</resources>
