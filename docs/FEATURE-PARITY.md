@@ -12,7 +12,7 @@ Verified requires the acceptance evidence for the stated scope. Implemented has 
 | W04 | Unreadable legacy BAK3 attachment rejected before restore commits | Partial | Verified |
 | W05 | Portable restore between two independent Android instances, including decrypted attachment bytes and restart | Partial | Verified |
 | W06 | Restore journal recovery for interrupted publication, including corrupt metadata and correct file ownership | Partial | Verified |
-| W07 | Storage full, cancellation, revoked file access and device reboot exercised with consistent data | Partial | Partial |
+| W07 | Storage full, cancellation, revoked file access and device reboot exercised with consistent data | Partial | Verified |
 | W08 | AES-GCM and password KDF core round trip, wrong-key and tampering regression on synthetic data | Verified | Verified |
 | W09 | Keystore separation, invalidation and recovery on physical devices | Blocked | Blocked |
 | W10 | PIN verifier PBKDF2 and legacy hash regression under JVM | Verified | Verified |
@@ -55,4 +55,6 @@ W06 is Verified for Android 15 emulator recovery and journal-ownership tests at 
 
 W03 is Verified for the release reader and writer with synthetic records. The corpus uses historical writer envelopes for WASI_BAK and BAK2, a BAK3 fixture from its recorded writer, and actual BAK4 and BAK5 exports. Android verifies authentication, original-key dependencies, malformed or unsupported framing, and historical retained-document ownership. A path-only archive still depends on the original document being available. [Historical writer provenance](BACKUP-FORMAT.md) · [Historical and malformed archive tests](https://github.com/Erthi-Org/Erthi-Amanah/actions/runs/46340421237/artifacts/15342137919) · [Reference independent-Keystore BAK5 restore](https://github.com/Erthi-Org/Erthi-Amanah/actions/runs/46286167944/artifacts/15319594914)
 
-The matrix now has **12 Verified, 0 Implemented, 16 Partial, 0 Missing and 4 Blocked**. Engineering verification is **12/32 (37.50%)** and implementation coverage is **28/32 (87.50%)**.
+The W07 emulator artifact at `e1c8f7c` records a mounted public disk distinct from application storage. The app wrote 2,228,224 bytes before the destination reached zero free blocks, preserved the original dataset, rejected the partial archive, freed space, exported again and restored the documented rows and attachments. The same lab confirms internal capacity exhaustion, cancellation between moves, actual URI revocation, provider-process death, partial provider writes, retry and reboot. The packet job verifies the fresh lab result and its recorded direct kernel probe for each candidate. R2 and R5 retain physical-device and real-provider acceptance. [W07 emulator reports](https://github.com/Erthi-Org/Erthi-Amanah/actions/runs/46341605713/artifacts/15343310187) · [Fault lab method](RESTORE-FAULT-LAB.md)
+
+The matrix now has **13 Verified, 0 Implemented, 15 Partial, 0 Missing and 4 Blocked**. Engineering verification is **13/32 (40.63%)** and implementation coverage is **28/32 (87.50%)**.

@@ -179,7 +179,6 @@ destination_cases() {
     grep -Eq '^public:[0-9]+,[0-9]+ mounted [0-9A-Fa-f-]+$' <<< "$mounted"
 
     adb shell run-as "$package" rm -f files/provider-ready files/provider-continue
-    adb shell run-as "$package.test" rm -f files/destination-enospc
     RESTORE_LAB_TIMEOUT_SECONDS=175 instrument destination-storage destination > "$reports/destination-storage.txt" &
     worker=$!
     for ((attempt=0; attempt<100; attempt++)); do
@@ -198,8 +197,8 @@ destination_cases() {
         cat "$reports/destination-storage.txt"
         return 1
     fi
-    adb shell run-as "$package.test" cat files/destination-enospc | tr -d '\r' | tee -a "$report"
-    grep -Eq '^KERNEL_ENOSPC device=[0-9]+ bytes=[1-9][0-9]+$' "$report"
+    grep -E '^INSTRUMENTATION_STATUS: destinationKernel=KERNEL_ENOSPC device=[0-9]+ bytes=[1-9][0-9]+$' \
+        "$reports/destination-storage.txt" | tee -a "$report"
     grep -F 'DESTINATION_OK ENOSPC ' "$reports/destination-storage.txt" | tee -a "$reports/summary.txt"
 }
 

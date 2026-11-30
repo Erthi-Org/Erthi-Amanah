@@ -173,19 +173,8 @@ public final class RestoreLabDocumentsProvider extends DocumentsProvider {
                                 if (count == 0) throw new IOException("No progress writing destination");
                                 written += count;
                             }
-                            target.getFD().sync();
+                            Os.fsync(target.getFD());
                             return written;
-                        } catch (ErrnoException failure) {
-                            if (failure.errno == OsConstants.ENOSPC) {
-                                try (FileOutputStream report = new FileOutputStream(documentFile("destination-enospc"))) {
-                                    String evidence = "KERNEL_ENOSPC device=" + Os.stat(backing.getAbsolutePath()).st_dev
-                                        + " bytes=" + target.length() + "\n";
-                                    report.write(evidence.getBytes(StandardCharsets.US_ASCII));
-                                } catch (IOException | ErrnoException unavailable) {
-                                    failure.addSuppressed(unavailable);
-                                }
-                            }
-                            throw failure;
                         } catch (IOException failure) {
                             throw new ErrnoException("removable write", OsConstants.EIO, failure);
                         }

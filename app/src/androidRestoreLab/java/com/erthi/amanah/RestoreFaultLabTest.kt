@@ -31,6 +31,7 @@ import com.erthi.amanah.ui.viewmodel.BackupState
 import com.erthi.amanah.ui.viewmodel.BackupViewModel
 import java.io.File
 import java.io.FileOutputStream
+import java.io.RandomAccessFile
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.Dispatchers
@@ -347,6 +348,17 @@ class RestoreFaultLabTest {
             assertEquals(0L, free.f_bavail)
             partialSize = destinationBytes()
             assertTrue("Provider must contain a partial archive", partialSize in 1 until documentSize.toLong())
+            RandomAccessFile(filler, "rw").use { occupied ->
+                val failure = assertThrows(ErrnoException::class.java) {
+                    val block = ByteArray(free.f_frsize.toInt())
+                    Os.pwrite(occupied.fd, block, 0, block.size, occupied.length() + block.size)
+                    Os.fsync(occupied.fd)
+                }
+                assertEquals(OsConstants.ENOSPC, failure.errno)
+                InstrumentationRegistry.getInstrumentation().sendStatus(0, Bundle().apply {
+                    putString("destinationKernel", "KERNEL_ENOSPC device=$externalDevice bytes=$partialSize")
+                })
+            }
             assertDataset("destination", documentSize)
             assertFalse(context.cacheDir.listFiles().orEmpty().any { it.name.startsWith("encrypted-backup-") })
         } finally {

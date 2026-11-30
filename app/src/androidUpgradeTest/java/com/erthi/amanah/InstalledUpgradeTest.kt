@@ -97,20 +97,6 @@ class InstalledUpgradeTest {
             assertTrue(will.content.startsWith("[enc]"))
             val encryptedWill = Base64.decode(will.content.removePrefix("[enc]"), Base64.NO_WRAP)
             assertEquals(BODY, crypto.decrypt(CryptoManager.EncryptedData.fromByteArray(encryptedWill)).decodeToString())
-            val audio = AudioWillViewModel(context, crypto, db.willDao())
-            val audioPlayback = requireNotNull(audio.decryptAudioToTemp(File(requireNotNull(will.audioPath))))
-            try {
-                assertArrayEquals(AUDIO.encodeToByteArray(), audioPlayback.readBytes())
-            } finally {
-                audioPlayback.delete()
-            }
-            val video = VideoWillViewModel(context, db.willDao(), crypto)
-            val videoPlayback = requireNotNull(video.decryptVideoToTemp(File(requireNotNull(will.videoPath)), context.cacheDir))
-            try {
-                assertArrayEquals(VIDEO.encodeToByteArray(), videoPlayback.readBytes())
-            } finally {
-                videoPlayback.delete()
-            }
             assertTrue(will.isDraft)
             val item = db.vaultItemDao().getAllItems().first().single()
             assertEquals(TITLE, vault.decrypt(item.serviceName))
@@ -163,6 +149,20 @@ class InstalledUpgradeTest {
             assertTrue(will.content.startsWith("[enc]"))
             val encryptedWill = Base64.decode(will.content.removePrefix("[enc]"), Base64.NO_WRAP)
             assertEquals(BODY, crypto.decrypt(CryptoManager.EncryptedData.fromByteArray(encryptedWill)).decodeToString())
+            val audio = AudioWillViewModel(context, crypto, db.willDao())
+            val audioPlayback = requireNotNull(audio.decryptAudioToTemp(File(requireNotNull(will.audioPath))))
+            try {
+                assertArrayEquals(AUDIO.encodeToByteArray(), audioPlayback.readBytes())
+            } finally {
+                audioPlayback.delete()
+            }
+            val video = VideoWillViewModel(context, db.willDao(), crypto)
+            val videoPlayback = requireNotNull(video.decryptVideoToTemp(File(requireNotNull(will.videoPath)), context.cacheDir))
+            try {
+                assertArrayEquals(VIDEO.encodeToByteArray(), videoPlayback.readBytes())
+            } finally {
+                videoPlayback.delete()
+            }
             val item = db.vaultItemDao().getAllItems().first().single()
             assertEquals(TITLE, vault.decrypt(item.serviceName))
             assertEquals(BODY, vault.decrypt(item.password))
