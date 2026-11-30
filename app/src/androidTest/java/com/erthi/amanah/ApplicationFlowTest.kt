@@ -1,6 +1,7 @@
 package com.erthi.amanah
 
 import android.content.ContentValues
+import android.content.res.Configuration
 import android.graphics.Bitmap
 import android.os.Handler
 import android.os.Looper
@@ -125,6 +126,39 @@ class ApplicationFlowTest {
         shell("input keyevent ${KeyEvent.KEYCODE_BACK}")
         waitForText(R.string.documents_empty)
         compose.onAllNodesWithTag("unlock-entry").assertCountEquals(0)
+        verifySystemAppearance()
+    }
+
+    private fun verifySystemAppearance() {
+        val originalMode = shell("cmd uimode night").trim().substringAfterLast(' ')
+        check(originalMode in setOf("auto", "no", "yes", "custom")) { "Unknown night mode: $originalMode" }
+        val modeAtStart = compose.activity.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK
+        val modes = listOf("no" to Configuration.UI_MODE_NIGHT_NO, "yes" to Configuration.UI_MODE_NIGHT_YES)
+        try {
+            for ((setting, expected) in modes.sortedBy { (_, mode) -> mode == modeAtStart }) {
+                shell("cmd uimode night $setting")
+                compose.waitUntil(15_000) {
+                    runCatching {
+                        (compose.activity.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) == expected
+                    }.getOrDefault(false)
+                }
+                assertScreenCaptureBlocked()
+                val unlock = compose.onAllNodesWithTag("unlock-entry")
+                if (unlock.fetchSemanticsNodes().isNotEmpty()) {
+                    unlock.onFirst().performScrollTo().performTextReplacement("672495")
+                    compose.onNodeWithTag("unlock-button").performScrollTo().assertIsEnabled()
+                        .performSemanticsAction(SemanticsActions.OnClick)
+                }
+                val home = text(R.string.nav_home)
+                val documents = text(R.string.documents_empty)
+                compose.waitUntil(15_000) {
+                    compose.onAllNodes(hasText(home) or hasText(documents))
+                        .fetchSemanticsNodes(atLeastOneRootRequired = false).isNotEmpty()
+                }
+            }
+        } finally {
+            shell("cmd uimode night $originalMode")
+        }
     }
 
     private fun assertScreenCaptureBlocked() {

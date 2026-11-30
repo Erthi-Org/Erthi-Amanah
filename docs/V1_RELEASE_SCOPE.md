@@ -35,6 +35,20 @@ Record each gate against a commit, Git tree, APK signer and SHA-256 where applic
 | R6 Candidate packet | Internal APK, verified checksum and signature, exact-tree JVM and Android reports, data integrity and security reports, SBOM, real screenshots, user guide, privacy draft, release notes and signing/distribution plan. Use synthetic records. |
 | R7 External approvals | Obtain the owner's acceptance, independent security review, hardware acceptance, bundle license approval, privacy approval, production signing authorization and specific distribution authorization. A public release waits for all gates. |
 
+## Release gate status
+
+Record the exact internal APK and CI runs in [draft PR #4](https://github.com/Erthi-Org/Erthi-Amanah/pull/4). Evidence in this repository certifies emulator use unless it identifies a physical device and reviewer.
+
+| Gate | Status |
+| --- | --- |
+| R1 | Accepted for the internal candidate once its API 26 and API 35 same-signer jobs pass. Repeat with the approved distribution signer on a retained physical installation before public approval. |
+| R2 | Pending the approved two-device recovery route and storage-provider tests. Existing private Google Drive users also need verified continuity before their upgrade. |
+| R3 | Pending physical media, biometric and full integrated regression. |
+| R4 | Pending independent security review. |
+| R5 | Pending physical devices, accessibility and performance acceptance. |
+| R6 | Accepted for a candidate only once the exact-tree packet is assembled and its checksums are verified. |
+| R7 | Pending owner, privacy, rights, signing and distribution authorizations. |
+
 ## Remaining risks and required checks
 
 - Existing device-bound archives can require their original Android Keystore. Test on the originating installation and confirm a safe rejection on an independent installation where applicable.

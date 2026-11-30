@@ -4,7 +4,7 @@ This audit starts from the owner-authorized `security/hardening` reference at `7
 
 | ID | Status and current evidence | Risk or dependency | Shortest remaining acceptance |
 | --- | --- | --- | --- |
-| W03 | Partial. BAK5 seal, BAK3 Android fixture and legacy reader hardening | Historical media and writer provenance. Weak historical binding and constrained parsers | Complete the per-writer archive corpus, including authentic legacy media, invalid framing, oversized inputs, missing data and both export paths |
+| W03 | Verified with historical writer fixtures and actual BAK4 and BAK5 export and restore | Legacy ciphertext can require the original key. Path-only archives can require the retained original document. | Preserve the per-writer corpus. Repeat originating-installation recovery on physical devices under R2. |
 | W06 | Emulator recovery verified. Journal and ownership regressions, new real process-death lane | A restart can leave abandoned staging. Corrupt journals need operator investigation | Run the twelve checkpoints and confirm original or restored records, ownership, attachment bytes and journal recovery. Record results per SHA |
 | W07 | Partial. FileProvider and new isolated provider/capacity lab | URI lifetime, partial provider publication and low space | Confirm actual revoke/regrant and kernel ENOSPC reports. Exercise independently exhausted destination storage, cancellation, provider disconnection and reboot |
 | W09 | Blocked. Emulator independent Keystore evidence under W05 | Actual hardware backing, key invalidation, device credential and Work Profile | Approved hardware matrix for key properties, credential changes, loss and recovery |
