@@ -30,3 +30,7 @@ The lab uses a bounded Android userdata image and allocates at most 6 GiB after 
 
 
 The local restore screen offers cancellation until the Room commit boundary. The lab invokes that action between the first and second file moves. It checks that the old dataset and both documents survive, that journal-owned incoming files disappear, and that retry succeeds. Once commit starts, the UI removes cancellation and waits for the committed result. A provider read already blocked in Android can delay acknowledgement until control returns to the app.
+
+## Independent destination capacity
+
+The disposable Android lab mounts a new 512 MiB virtual public disk through Android's storage service. Its separate test provider writes to the removable filesystem using an ordinary file descriptor. The test identifies that device separately from internal staging, consumes all but approximately 2 MiB of removable capacity, then exports a larger real BAK5 archive over the granted document URI. It requires a partially written archive and a kernel `ENOSPC` response. The test removes the allocation, rejects the partial archive without replacing live rows, then exports again and restores the verified records and attachment bytes. The job removes only the disk it created. This is a local Android/SAF lab boundary. Approved devices and real providers have separate acceptance.

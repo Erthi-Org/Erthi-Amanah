@@ -3,6 +3,7 @@ package com.erthi.amanah
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Bundle
+import android.os.Environment
 import android.os.Process
 import android.provider.DocumentsContract
 import android.provider.Settings
@@ -219,6 +220,10 @@ class RestoreFaultLabTest {
                     })
                 }
                 "internal-storage" -> exerciseInternalStorage()
+                "destination-storage" -> {
+                    awaitProviderSignal("provider-ready", "provider-continue")
+                    exerciseDestinationStorage()
+                }
                 "lockout-prime", "clock-forward", "clock-backward", "lockout-reboot" ->
                     exerciseLockout(requireNotNull(arguments.getString("labPhase")))
                 else -> error("Unknown restore lab phase")
@@ -288,6 +293,87 @@ class RestoreFaultLabTest {
             auth.clearLockout()
             assertTrue(fixture.delete())
         }
+    }
+
+    private suspend fun exerciseDestinationStorage() {
+        val external = context.getExternalFilesDirs(null).filterNotNull().single {
+            Environment.isExternalStorageRemovable(it) && !Environment.isExternalStorageEmulated(it) &&
+                Environment.getExternalStorageState(it) == Environment.MEDIA_MOUNTED
+        }
+        val filler = File(external, "destination-capacity.bin")
+        val resolver = context.contentResolver
+        val uri = DocumentsContract.buildDocumentUri(
+            RestoreLabDocumentsProvider.AUTHORITY, RestoreLabDocumentsProvider.REMOVABLE,
+        )
+        val documentSize = 5 * 1024 * 1024
+        val reserve = 2L * 1024 * 1024
+        val beforeFill = Os.statvfs(external.absolutePath)
+        val available = beforeFill.f_bavail * beforeFill.f_frsize
+        check(available in (2L * documentSize)..(600L * 1024 * 1024)) {
+            "Expected bounded removable capacity, got $available"
+        }
+        val internalDevice = Os.stat(context.filesDir.absolutePath).st_dev
+        val externalDevice = Os.stat(external.absolutePath).st_dev
+        assertTrue("The app and destination must use different devices", internalDevice != externalDevice)
+        seed("destination", documentSize)
+        // Pre-create the output before filling, so export can demonstrably write a prefix.
+        requireNotNull(resolver.openFileDescriptor(uri, "wt")).use {
+            assertEquals(externalDevice, Os.fstat(it.fileDescriptor).st_dev)
+        }
+        var partialSize = 0L
+        try {
+            FileOutputStream(filler).use { output ->
+                val block = ByteArray(1024 * 1024)
+                var remaining = available - reserve
+                while (remaining > 0) {
+                    val count = minOf(remaining, block.size.toLong()).toInt()
+                    output.write(block, 0, count)
+                    remaining -= count
+                }
+                output.fd.sync()
+            }
+            val internal = Os.statvfs(context.filesDir.absolutePath)
+            assertTrue("App staging must still have free space", internal.f_bavail * internal.f_frsize > 16L * documentSize)
+            viewModel.exportPortableBackup(uri, PASSPHRASE)
+            val failed = result(timeoutMillis = 60_000)
+            assertTrue(failed.toString(), failed is BackupState.Error)
+            requireNotNull(resolver.openFileDescriptor(uri, "rw")).use { handle ->
+                val fd = handle.fileDescriptor
+                val free = Os.fstatvfs(fd)
+                assertEquals(0L, free.f_bavail)
+                partialSize = Os.lseek(fd, 0, OsConstants.SEEK_END)
+                assertTrue("Provider must contain a partial archive", partialSize in 1 until documentSize.toLong())
+                assertEquals(OsConstants.ENOSPC, assertThrows(ErrnoException::class.java) {
+                    Os.write(fd, byteArrayOf(0), 0, 1)
+                }.errno)
+            }
+            assertDataset("destination", documentSize)
+            assertFalse(context.cacheDir.listFiles().orEmpty().any { it.name.startsWith("encrypted-backup-") })
+        } finally {
+            assertTrue("Remove the test allocation", !filler.exists() || filler.delete())
+        }
+
+        viewModel.clearState()
+        viewModel.importPortableBackup(uri, PASSPHRASE)
+        val rejected = result(timeoutMillis = 60_000)
+        assertTrue(rejected.toString(), rejected is BackupState.Error)
+        assertDataset("destination", documentSize)
+        assertNull(db.restoreJournalDao().getPendingJournal())
+
+        viewModel.clearState()
+        viewModel.exportPortableBackup(uri, PASSPHRASE)
+        val exported = result(timeoutMillis = 60_000)
+        assertTrue(exported.toString(), exported is BackupState.Success)
+        seed("original")
+        viewModel.clearState()
+        viewModel.importPortableBackup(uri, PASSPHRASE)
+        val restored = result(timeoutMillis = 60_000)
+        assertTrue(restored.toString(), restored is BackupState.Success)
+        assertDataset("destination", documentSize)
+        assertNull(db.restoreJournalDao().getPendingJournal())
+        InstrumentationRegistry.getInstrumentation().sendStatus(0, Bundle().apply {
+            putString("destination", "DESTINATION_OK ENOSPC internal=$internalDevice external=$externalDevice partial=$partialSize retry=success")
+        })
     }
 
     private suspend fun exerciseInternalStorage() {

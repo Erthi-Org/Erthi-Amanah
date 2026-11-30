@@ -3,6 +3,7 @@ package com.erthi.amanah;
 import android.database.Cursor;
 import android.database.MatrixCursor;
 import android.os.CancellationSignal;
+import android.os.Environment;
 import android.os.Handler;
 import android.os.HandlerThread;
 import android.os.ParcelFileDescriptor;
@@ -29,6 +30,7 @@ public final class RestoreLabDocumentsProvider extends DocumentsProvider {
     public static final String AUTHORITY = "com.erthi.amanah.restorelab.documents";
     public static final String ARCHIVE = "archive";
     public static final String PARTIAL = "partial";
+    public static final String REMOVABLE = "removable";
     public static final String INTERRUPTED = "interrupted";
     private static final int PARTIAL_BYTES = 64;
 
@@ -54,7 +56,8 @@ public final class RestoreLabDocumentsProvider extends DocumentsProvider {
                 case Document.COLUMN_MIME_TYPE -> "application/octet-stream";
                 case Document.COLUMN_SIZE -> documentFile(
                     INTERRUPTED.equals(documentId) ? ARCHIVE : documentId).length();
-                case Document.COLUMN_FLAGS -> PARTIAL.equals(documentId) ? Document.FLAG_SUPPORTS_WRITE : 0;
+                case Document.COLUMN_FLAGS -> (PARTIAL.equals(documentId) || REMOVABLE.equals(documentId))
+                    ? Document.FLAG_SUPPORTS_WRITE : 0;
                 default -> null;
             };
         }
@@ -75,6 +78,9 @@ public final class RestoreLabDocumentsProvider extends DocumentsProvider {
         }
         if (INTERRUPTED.equals(documentId) && "r".equals(mode)) {
             return openPausedArchive();
+        }
+        if (REMOVABLE.equals(documentId)) {
+            return ParcelFileDescriptor.open(documentFile(REMOVABLE), ParcelFileDescriptor.parseMode(mode));
         }
         if (!PARTIAL.equals(documentId) || !mode.startsWith("w")) {
             throw new FileNotFoundException("Unsupported fixture access");
@@ -161,12 +167,22 @@ public final class RestoreLabDocumentsProvider extends DocumentsProvider {
     }
 
     private static void checkId(String id) throws FileNotFoundException {
-        if (!ARCHIVE.equals(id) && !PARTIAL.equals(id) && !INTERRUPTED.equals(id)) {
+        if (!ARCHIVE.equals(id) && !PARTIAL.equals(id) && !INTERRUPTED.equals(id) && !REMOVABLE.equals(id)) {
             throw new FileNotFoundException("Unknown fixture");
         }
     }
 
-    private File documentFile(String id) {
+    private File documentFile(String id) throws FileNotFoundException {
+        if (REMOVABLE.equals(id)) {
+            for (File directory : Objects.requireNonNull(getContext()).getExternalFilesDirs(null)) {
+                if (directory != null && Environment.isExternalStorageRemovable(directory)
+                        && !Environment.isExternalStorageEmulated(directory)
+                        && Environment.MEDIA_MOUNTED.equals(Environment.getExternalStorageState(directory))) {
+                    return new File(directory, "destination-lab.wasi5bak");
+                }
+            }
+            throw new FileNotFoundException("No mounted removable test volume");
+        }
         return new File(Objects.requireNonNull(getContext()).getFilesDir(), id);
     }
 }

@@ -6,7 +6,7 @@ runner="$package.test/androidx.test.runner.AndroidJUnitRunner"
 reports=build/restore-fault-lab
 mkdir -p "$reports"
 instrument() {
-    timeout 100 adb shell am instrument -w -r \
+    timeout "${RESTORE_LAB_TIMEOUT_SECONDS:-100}" adb shell am instrument -w -r \
         -e class com.erthi.amanah.RestoreFaultLabTest \
         -e labPhase "$1" -e checkpoint "$2" "$runner" | tr -d '\r'
 }
@@ -155,6 +155,51 @@ capacity_cases() {
     grep -F 'STORAGE_OK ENOSPC' "$reports/internal-storage.txt" | tee -a "$reports/summary.txt"
 }
 
+destination_cases() {
+    local report="$reports/destination-volume.txt"
+    local before disk mounted attempt worker grant
+    before=$(adb shell sm list-disks | tr -d '\r')
+    trap 'adb shell sm set-virtual-disk false || true' EXIT
+    adb shell sm set-virtual-disk true
+    for ((attempt=0; attempt<40; attempt++)); do
+        disk=$(comm -13 <(printf '%s\n' "$before" | sed '/^$/d' | sort) \
+            <(adb shell sm list-disks | tr -d '\r' | sort))
+        [[ "$disk" =~ ^disk:[0-9]+,[0-9]+$ ]] && break
+        sleep 0.5
+    done
+    [[ "$disk" =~ ^disk:[0-9]+,[0-9]+$ ]]
+    printf 'Created disposable disk %s\n' "$disk" | tee "$report"
+    adb shell sm partition "$disk" public
+    for ((attempt=0; attempt<40; attempt++)); do
+        mounted=$(adb shell sm list-volumes public | tr -d '\r')
+        grep -Eq '^public:[0-9]+,[0-9]+ mounted [0-9A-Fa-f-]+$' <<< "$mounted" && break
+        sleep 0.5
+    done
+    printf '%s\n' "$mounted" | tee -a "$report"
+    grep -Eq '^public:[0-9]+,[0-9]+ mounted [0-9A-Fa-f-]+$' <<< "$mounted"
+
+    adb shell run-as "$package" rm -f files/provider-ready files/provider-continue
+    RESTORE_LAB_TIMEOUT_SECONDS=175 instrument destination-storage destination > "$reports/destination-storage.txt" &
+    worker=$!
+    for ((attempt=0; attempt<100; attempt++)); do
+        if adb shell run-as "$package" test -f files/provider-ready; then break; fi
+        kill -0 "$worker" 2>/dev/null || break
+        sleep 0.2
+    done
+    adb shell run-as "$package" test -f files/provider-ready
+    grant=$(adb shell am broadcast --include-stopped-packages \
+        -n "$package.test/com.erthi.amanah.RestoreLabGrantReceiver" --es operation grant-removable | tr -d '\r')
+    printf '%s\n' "$grant" | tee -a "$report"
+    grep -Fxq 'Broadcast completed: result=-1' <<< "$grant"
+    adb shell run-as "$package" touch files/provider-continue
+    wait "$worker"
+    if ! grep -Fx 'OK (1 test)' "$reports/destination-storage.txt"; then
+        cat "$reports/destination-storage.txt"
+        return 1
+    fi
+    grep -F 'DESTINATION_OK ENOSPC ' "$reports/destination-storage.txt" | tee -a "$reports/summary.txt"
+}
+
 lockout_cases() {
     verify_lockout() {
         instrument "$1" lockout > "$reports/$1.txt"
@@ -190,7 +235,7 @@ lockout_cases() {
 
 if [[ $# -eq 1 ]]; then
     case "$1" in
-        process|provider|cancellation|capacity|lockout) "${1}_cases" ;;
+        process|provider|cancellation|capacity|destination|lockout) "${1}_cases" ;;
         *) exit 2 ;;
     esac
     exit
@@ -206,7 +251,7 @@ adb install -t app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
 } > "$reports/provenance.txt"
 
 failed=0
-for group in process provider cancellation capacity lockout; do
+for group in process provider cancellation capacity destination lockout; do
     if bash "$0" "$group"; then
         echo "GROUP_OK $group" | tee -a "$reports/groups.txt"
     else

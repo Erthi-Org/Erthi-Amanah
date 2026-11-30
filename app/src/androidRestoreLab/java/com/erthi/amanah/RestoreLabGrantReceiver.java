@@ -22,6 +22,10 @@ public final class RestoreLabGrantReceiver extends BroadcastReceiver {
             context.grantUriPermission(target, archive, read);
             context.grantUriPermission(target, partial, Intent.FLAG_GRANT_WRITE_URI_PERMISSION);
             context.grantUriPermission(target, interrupted, read);
+        } else if ("grant-removable".equals(operation)) {
+            Uri destination = DocumentsContract.buildDocumentUri(
+                RestoreLabDocumentsProvider.AUTHORITY, RestoreLabDocumentsProvider.REMOVABLE);
+            context.grantUriPermission(target, destination, read | Intent.FLAG_GRANT_WRITE_URI_PERMISSION);
         } else if ("revoke".equals(operation)) {
             context.revokeUriPermission(target, archive, read);
         } else {
