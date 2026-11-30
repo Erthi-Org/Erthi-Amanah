@@ -376,6 +376,62 @@ class CrossDeviceRestoreMessageTest {
         }
     }
 
+    @Test
+    fun historicalPathOnlyFixtureRequiresAndAuthenticatesRetainedDocument() = runBlocking {
+        tempArchive = newProviderArchive("legacy-path-")
+        val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", tempArchive)
+        val oldDirectory = File(context.filesDir, "documents").apply { mkdirs() }
+        val oldDocument = File.createTempFile("historical-retained-", ".wasi_doc", oldDirectory)
+        val bytes = "Synthetic retained historical document".encodeToByteArray()
+        val passphrase = "synthetic historical path-only fixture"
+        var restored: File? = null
+        try {
+            db.willDao().insertWill(WillEntity(title = "Current will"))
+            val originalRow = DocumentEntity(title = "Current doc", filePath = oldDocument.absolutePath)
+            db.documentDao().insertDocument(originalRow)
+            // Path-only fields came from the v2 writer at d172d0e, before embedded files.
+            writeLegacyJson(null, null, passphrase, portable = false, legacyPath = oldDocument.absolutePath)
+            oldDocument.writeText("Broken retained envelope")
+            viewModel.importBackup(uri)
+            assertTrue(terminalState() is BackupState.Error)
+            assertEquals("Current will", db.willDao().getAllWills().first().single().title)
+            assertEquals(originalRow.filePath, db.documentDao().getAllDocuments().first().single().filePath)
+            assertNull(db.restoreJournalDao().getPendingJournal())
+
+            oldDocument.outputStream().use { crypto.encryptDocument(bytes.inputStream(), it) {} }
+            viewModel.clearState()
+            viewModel.importBackup(uri)
+            val success = terminalState()
+            assertTrue(success.toString(), success is BackupState.Success)
+            val published = File(db.documentDao().getAllDocuments().first().single().filePath)
+            restored = published
+            assertNotEquals(oldDocument.canonicalFile, published.canonicalFile)
+            assertArrayEquals(bytes, decodeDocument(published))
+            assertArrayEquals(bytes, decodeDocument(oldDocument))
+        } finally {
+            restored?.delete()
+            oldDocument.delete()
+        }
+    }
+
+    @Test
+    fun legacyPortableArchiveRejectsUnsupportedVersionAndTrailingData() = runBlocking {
+        tempArchive = newProviderArchive("legacy-framing-")
+        val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", tempArchive)
+        val passphrase = "synthetic historical envelope fixture"
+        db.willDao().insertWill(WillEntity(title = "Keep current will"))
+        for ((version, append) in listOf(99 to false, 2 to true)) {
+            writeLegacyJson("fixture.txt", "synthetic".encodeToByteArray(), passphrase, portable = true, version = version)
+            if (append) tempArchive.appendBytes(byteArrayOf(42))
+            viewModel.clearState()
+            viewModel.importPortableBackup(uri, passphrase)
+            assertTrue(terminalState() is BackupState.Error)
+            assertEquals("Keep current will", db.willDao().getAllWills().first().single().title)
+            assertTrue(db.documentDao().getAllDocuments().first().isEmpty())
+            assertNull(db.restoreJournalDao().getPendingJournal())
+        }
+    }
+
     private suspend fun terminalState() = withTimeout(30_000) {
         viewModel.state.first { it is BackupState.Success || it is BackupState.Error }
     }
@@ -388,17 +444,19 @@ class CrossDeviceRestoreMessageTest {
 
     // Version 2 JSON fields and binary envelopes from the ed4a745 archive writers.
     private fun writeLegacyJson(
-        name: String, bytes: ByteArray?, passphrase: String, portable: Boolean, beneficiary: String? = null,
+        name: String?, bytes: ByteArray?, passphrase: String, portable: Boolean, beneficiary: String? = null,
+        legacyPath: String? = null, version: Int = 2,
     ) {
         val root = JSONObject().apply {
-            put("version", 2)
+            put("version", version)
             for (array in listOf("wills", "debts", "assets", "entrusted", "beneficiaries", "digitalAccounts", "vaultItems")) {
                 put(array, JSONArray())
             }
             beneficiary?.let { put("beneficiaries", JSONArray().put(JSONObject().put("fullName", it))) }
             put("documents", JSONArray().put(JSONObject().apply {
                 put("title", "Historical synthetic document")
-                put("fileName", name)
+                name?.let { put("fileName", it) }
+                legacyPath?.let { put("filePath", it) }
                 bytes?.let { put("fileData", android.util.Base64.encodeToString(it, android.util.Base64.NO_WRAP)) }
             }))
         }.toString().encodeToByteArray()

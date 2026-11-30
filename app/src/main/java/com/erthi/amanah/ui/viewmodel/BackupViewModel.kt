@@ -1183,7 +1183,7 @@ class BackupViewModel @Inject constructor(
             val docsArr = root.getJSONArray("documents")
             for (i in 0 until docsArr.length()) {
                 cancellation?.check()
-                stageDocumentFile(docsArr.getJSONObject(i), i, stagingDir, stagedFiles)
+                stageDocumentFile(docsArr.getJSONObject(i), i, stagingDir, stagedFiles, cancellation)
             }
             journalOwned = true
             restoreAllStagedWithJournal(root, sessionId, stagingDir, stagedFiles, reEncrypt, cancellation)
@@ -1242,17 +1242,18 @@ class BackupViewModel @Inject constructor(
 
     private fun stageDocumentFile(
         doc: JSONObject, index: Int, stagingDir: File, staged: MutableList<StagedFile>,
+        cancellation: RestoreCancellation?,
     ) {
         val fileDataB64 = doc.optString("fileData", "")
         val fileName = doc.optString("fileName", "")
+        val finalDir = File(context.filesDir, "documents")
+        val stagingFile = File(stagingDir, "doc_$index")
         require(fileDataB64.isEmpty() || fileName.isNotEmpty()) { "اسم المستند مفقود من الأرشيف" }
         if (fileName.isNotEmpty()) {
             require(fileDataB64.isNotEmpty()) { "المستند مفقود من الأرشيف" }
             validateFileId(fileName)
             val rawBytes = Base64.decode(fileDataB64, Base64.NO_WRAP)
             try {
-                val finalDir = File(context.filesDir, "documents")
-                val stagingFile = File(stagingDir, "doc_$index")
                 stagingFile.outputStream().buffered().use { output ->
                     DocumentEncryption.restorePortable(
                         rawBytes, output, crypto.getOrCreateKey(), declaredPlaintext = false,
@@ -1263,6 +1264,30 @@ class BackupViewModel @Inject constructor(
             } finally {
                 rawBytes.fill(0)
             }
+        } else {
+            val path = doc.optString("filePath", "").takeIf(String::isNotEmpty) ?: return
+            val existing = File(path)
+            validateFileId(existing.name)
+            require(existing.isAbsolute && existing.canonicalFile.parentFile == finalDir.canonicalFile &&
+                Files.isRegularFile(existing.toPath(), NOFOLLOW_LINKS)) { "Missing or invalid legacy attachment" }
+            existing.inputStream().buffered().use { input ->
+                stagingFile.outputStream().buffered().use { output ->
+                    val buffer = ByteArray(STREAM_COPY_BUF)
+                    var copied = 0L
+                    while (true) {
+                        cancellation?.check()
+                        val count = input.read(buffer)
+                        if (count == -1) break
+                        copied += count
+                        require(copied <= DocumentEncryption.MAX_BYTES + DocumentEncryption.ENVELOPE_OVERHEAD)
+                        output.write(buffer, 0, count)
+                    }
+                    require(copied > 0L) { "Empty legacy attachment" }
+                }
+            }
+            val document = StagedFile(stagingFile, File(finalDir, existing.name))
+            validateStagedDeviceDocument(document)
+            staged.add(document)
         }
     }
 
@@ -1336,12 +1361,7 @@ class BackupViewModel @Inject constructor(
             val restoredFilePath = when {
                 fileId.isNotEmpty() && fileName.isNotEmpty() -> restoredPaths.getValue(File(finalDir, fileName).absolutePath)
                 fileName.isNotEmpty() && fileDataB64.isNotEmpty() -> restoredPaths.getValue(File(finalDir, fileName).absolutePath)
-                legacyFilePath.isNotEmpty() -> File(legacyFilePath).canonicalFile.let { existing ->
-                    require(existing.parentFile == finalDir.canonicalFile && existing.isFile) {
-                        "Missing or invalid legacy attachment"
-                    }
-                    existing.absolutePath
-                }
+                legacyFilePath.isNotEmpty() -> restoredPaths.getValue(File(finalDir, File(legacyFilePath).name).absolutePath)
                 else -> ""
             }
             documentDao.insertDocument(DocumentEntity(
