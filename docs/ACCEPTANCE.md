@@ -91,3 +91,5 @@ Use two approved devices labeled A and B. Record the model, Android version, sec
 | Timings and faults | On each approved device record cold startup, PSS, search, document opening, media playback, backup and restore durations plus any crash or ANR. Use the same installation and synthetic workload for comparisons. | Pending performance review |
 
 Record a reviewer and owner decision separately. Emulator suites cover documented portions of this route and remain separate from the integrated device journey.
+
+The two-emulator BAK5 upgrade fixture now includes synthetic encrypted audio and video payloads. After import and after reboot, the actual playback decryption paths must return the original bytes. This verifies archive/media interoperability. Recording, decoding real recordings on hardware, and interruption with an active microphone or camera remain steps in the physical journey.

@@ -21,6 +21,8 @@ import com.erthi.amanah.data.security.VaultCrypto
 import com.erthi.amanah.data.security.renderDocumentPreview
 import com.erthi.amanah.ui.viewmodel.BackupState
 import com.erthi.amanah.ui.viewmodel.BackupViewModel
+import com.erthi.amanah.ui.viewmodel.AudioWillViewModel
+import com.erthi.amanah.ui.viewmodel.VideoWillViewModel
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.security.GeneralSecurityException
@@ -95,6 +97,20 @@ class InstalledUpgradeTest {
             assertTrue(will.content.startsWith("[enc]"))
             val encryptedWill = Base64.decode(will.content.removePrefix("[enc]"), Base64.NO_WRAP)
             assertEquals(BODY, crypto.decrypt(CryptoManager.EncryptedData.fromByteArray(encryptedWill)).decodeToString())
+            val audio = AudioWillViewModel(context, crypto, db.willDao())
+            val audioPlayback = requireNotNull(audio.decryptAudioToTemp(File(requireNotNull(will.audioPath))))
+            try {
+                assertArrayEquals(AUDIO.encodeToByteArray(), audioPlayback.readBytes())
+            } finally {
+                audioPlayback.delete()
+            }
+            val video = VideoWillViewModel(context, db.willDao(), crypto)
+            val videoPlayback = requireNotNull(video.decryptVideoToTemp(File(requireNotNull(will.videoPath)), context.cacheDir))
+            try {
+                assertArrayEquals(VIDEO.encodeToByteArray(), videoPlayback.readBytes())
+            } finally {
+                videoPlayback.delete()
+            }
             assertTrue(will.isDraft)
             val item = db.vaultItemDao().getAllItems().first().single()
             assertEquals(TITLE, vault.decrypt(item.serviceName))
@@ -169,6 +185,16 @@ class InstalledUpgradeTest {
                 "export" -> {
                     assertTrue(auth.verifyPin(PIN))
                     vault.unlock(auth.unlockVaultWithPin(PIN))
+                    val audioDir = File(context.filesDir, "audio_wills").apply { mkdirs() }
+                    val videoDir = File(context.filesDir, "video_wills").apply { mkdirs() }
+                    val audio = File(audioDir, "upgrade-fixture.wasi_audio").apply {
+                        writeBytes("WASI_AUD".encodeToByteArray() + crypto.encrypt(AUDIO.encodeToByteArray()).toByteArray())
+                    }
+                    val video = File(videoDir, "upgrade-fixture.wasi_video").apply {
+                        writeBytes("WASI_VID".encodeToByteArray() + crypto.encrypt(VIDEO.encodeToByteArray()).toByteArray())
+                    }
+                    val will = db.willDao().getAllWills().first().single()
+                    db.willDao().updateWill(will.copy(audioPath = audio.absolutePath, videoPath = video.absolutePath))
                     verifyRecordContents()
                     val document = db.documentDao().getAllDocuments().first().single()
                     File(document.filePath).copyTo(original)
@@ -188,13 +214,16 @@ class InstalledUpgradeTest {
                     db.willDao().insertWill(WillEntity(title = canary, content = canary))
                     val damaged = File(context.cacheDir, "damaged-portable.wasi")
                     val truncated = File(context.cacheDir, "truncated-portable.wasi")
+                    val trailing = File(context.cacheDir, "trailing-portable.wasi")
                     val bytes = archive.readBytes()
                     damaged.writeBytes(bytes.copyOf().apply {
                         this[lastIndex] = (last().toInt() xor 1).toByte()
                     })
                     truncated.writeBytes(bytes.copyOf(bytes.size - 1))
+                    trailing.writeBytes(bytes + byteArrayOf(42))
                     for ((file, passphrase) in listOf(
-                        archive to "unused-wrong-passphrase", damaged to PASSPHRASE, truncated to PASSPHRASE,
+                        archive to "unused-wrong-passphrase", damaged to PASSPHRASE,
+                        truncated to PASSPHRASE, trailing to PASSPHRASE,
                     )) {
                         backup.clearState()
                         backup.importPortableBackup(Uri.fromFile(file), passphrase)
@@ -238,5 +267,7 @@ class InstalledUpgradeTest {
         const val BENEFICIARY = "Synthetic replacement beneficiary"
         const val TITLE = "Synthetic APK upgrade record"
         const val BODY = "Synthetic content that must survive APK replacement"
+        const val AUDIO = "Synthetic audio payload for portable byte verification"
+        const val VIDEO = "Synthetic video payload for portable byte verification"
     }
 }
