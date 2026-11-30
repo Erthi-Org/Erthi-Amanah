@@ -163,7 +163,7 @@ class RestoreFaultLabTest {
                         assertEquals(PackageManager.PERMISSION_DENIED, access())
                         assertThrows(SecurityException::class.java) { context.contentResolver.openInputStream(uri)?.close() }
                         viewModel.importPortableBackup(uri, PASSPHRASE)
-                        assertEquals(BackupState.Error(BackupViewModel.ERROR_IMPORT_DOCUMENT), result())
+                        assertEquals(BackupState.Error(R.string.backup_error_read), result())
                         assertDataset("original")
                         assertNull(db.restoreJournalDao().getPendingJournal())
                     } else {

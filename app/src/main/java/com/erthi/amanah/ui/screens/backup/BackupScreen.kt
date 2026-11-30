@@ -134,7 +134,7 @@ fun BackupScreen(
     }
 
     Scaffold(
-        topBar = { ErthiTopBar(title = "النسخ الاحتياطي", onBack = onBack) },
+        topBar = { ErthiTopBar(title = stringResource(R.string.backup_title), onBack = onBack) },
         containerColor = GlossyBlack,
     ) { padding ->
         Column(
@@ -146,7 +146,7 @@ fun BackupScreen(
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Text(
-                "احفظ نسخة مشفرة من جميع بياناتك في مكان آمن",
+                stringResource(R.string.backup_subtitle),
                 style = MaterialTheme.typography.bodyMedium,
                 color = TextSecondary,
             )
@@ -154,7 +154,7 @@ fun BackupScreen(
             // ── Local backup status card ───────────────────────────────────
             when (val s = state) {
                 is BackupState.InProgress -> {
-                    StatusCard(isLoading = true, message = "جارٍ المعالجة...", isError = false)
+                    StatusCard(isLoading = true, message = stringResource(R.string.backup_processing), isError = false)
                     val canCancelRestore by viewModel.canCancelRestore.collectAsState()
                     if (canCancelRestore) {
                         TextButton(onClick = viewModel::cancelRestore) {
@@ -162,8 +162,13 @@ fun BackupScreen(
                         }
                     }
                 }
-                is BackupState.Success -> StatusCard(message = s.message, isError = false)
-                is BackupState.Error -> StatusCard(message = s.message, isError = true)
+                is BackupState.Success -> {
+                    val sizeKiB = s.sizeKiB
+                    val message = if (sizeKiB == null) stringResource(s.messageRes)
+                    else stringResource(s.messageRes, sizeKiB)
+                    StatusCard(message = message, isError = false)
+                }
+                is BackupState.Error -> StatusCard(message = stringResource(s.messageRes), isError = true)
                 BackupState.Idle -> Unit
             }
 
@@ -172,8 +177,9 @@ fun BackupScreen(
                 Text(stringResource(R.string.restore_pending_warning), color = RoyalGoldLight)
             }
 
-            SectionLabel("نسخة محلية (نفس الجهاز فقط)")
-            BackupInfoCard(Icons.Default.Security, "التشفير", "AES-256-GCM — مفتاح Android Keystore (مرتبط بالجهاز)", BackupColor)
+            SectionLabel(stringResource(R.string.backup_device_section))
+            BackupInfoCard(Icons.Default.Security, stringResource(R.string.backup_encryption_label),
+                stringResource(R.string.backup_device_crypto), BackupColor)
             Button(
                 onClick = { exportLocalLauncher.launch("wasiyyati_local_$dateStr.wasibak") },
                 modifier = Modifier.fillMaxWidth().height(52.dp),
@@ -183,7 +189,7 @@ fun BackupScreen(
             ) {
                 OrnamentalIcon(Icons.Default.SaveAlt, null)
                 Spacer(Modifier.width(8.dp))
-                Text("نسخة محلية (نفس الجهاز)", fontWeight = FontWeight.Bold)
+                Text(stringResource(R.string.backup_export_device), fontWeight = FontWeight.Bold)
             }
             OutlinedButton(
                 onClick = { importLocalLauncher.launch(arrayOf("application/octet-stream", "*/*")) },
@@ -195,12 +201,13 @@ fun BackupScreen(
             ) {
                 OrnamentalIcon(Icons.Default.CloudDownload, null)
                 Spacer(Modifier.width(8.dp))
-                Text("استعادة نسخة محلية", fontWeight = FontWeight.SemiBold)
+                Text(stringResource(R.string.backup_import_device), fontWeight = FontWeight.SemiBold)
             }
 
             // ── Portable (PBKDF2) ──────────────────────────────────────────
-            SectionLabel("نسخة مشفرة بكلمة مرور")
-            BackupInfoCard(Icons.Default.VpnKey, "التشفير", "AES-256-GCM + PBKDF2-SHA256 (310,000 تكرار) — محمية بكلمة مرور", GoldAccent)
+            SectionLabel(stringResource(R.string.backup_portable_section))
+            BackupInfoCard(Icons.Default.VpnKey, stringResource(R.string.backup_encryption_label),
+                stringResource(R.string.backup_portable_crypto), GoldAccent)
             Button(
                 onClick = { exportPortableLauncher.launch("wasiyyati_portable_$dateStr.wasi5bak") },
                 modifier = Modifier.fillMaxWidth().height(52.dp),
@@ -210,7 +217,7 @@ fun BackupScreen(
             ) {
                 OrnamentalIcon(Icons.Default.CloudUpload, null)
                 Spacer(Modifier.width(8.dp))
-                Text("نسخة مشفرة بكلمة مرور", fontWeight = FontWeight.Bold)
+                Text(stringResource(R.string.backup_export_portable), fontWeight = FontWeight.Bold)
             }
             OutlinedButton(
                 onClick = { importPortableLauncher.launch(arrayOf("application/octet-stream", "*/*")) },
@@ -222,7 +229,7 @@ fun BackupScreen(
             ) {
                 OrnamentalIcon(Icons.Default.FileDownload, null)
                 Spacer(Modifier.width(8.dp))
-                Text("استعادة نسخة محمولة", fontWeight = FontWeight.SemiBold)
+                Text(stringResource(R.string.backup_import_portable), fontWeight = FontWeight.SemiBold)
             }
 
             if (BuildConfig.DIRECT_DRIVE_ENABLED) {
@@ -480,7 +487,7 @@ private fun PassphraseDialog(
     val isExport = mode in listOf(PassphraseMode.EXPORT, PassphraseMode.DRIVE_EXPORT)
     val mismatch = isExport && passphrase != confirm && confirm.isNotEmpty()
     val titleText = when (mode) {
-        PassphraseMode.EXPORT, PassphraseMode.DRIVE_EXPORT -> "كلمة مرور النسخة المشفرة"
+        PassphraseMode.EXPORT, PassphraseMode.DRIVE_EXPORT -> stringResource(R.string.backup_passphrase)
         PassphraseMode.IMPORT, PassphraseMode.DRIVE_IMPORT -> stringResource(R.string.backup_replace_title)
     }
 
@@ -492,17 +499,22 @@ private fun PassphraseDialog(
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 if (!isExport) Text(stringResource(R.string.backup_replace_warning), color = TextSecondary)
                 Text(
-                    if (isExport) "استخدم 12 حرفاً على الأقل لتشفير النسخة الاحتياطية. احتفظ بها في مكان آمن — لا يمكن استرداد البيانات بدونها."
-                    else "أدخل كلمة المرور التي استخدمتها عند إنشاء هذه النسخة.",
+                    if (isExport) stringResource(R.string.backup_passphrase_new_hint, CredentialMinimums.BACKUP_PASSPHRASE_LENGTH)
+                    else stringResource(R.string.backup_passphrase_existing_hint),
                     style = MaterialTheme.typography.bodySmall, color = TextSecondary,
                 )
                 OutlinedTextField(
                     value = passphrase, onValueChange = { passphrase = it },
-                    label = { Text("كلمة المرور *") }, singleLine = true,
+                    label = { Text(stringResource(R.string.backup_passphrase)) }, singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
                     visualTransformation = if (showPass) VisualTransformation.None else PasswordVisualTransformation(),
                     trailingIcon = {
                         IconButton(onClick = { showPass = !showPass }) {
-                            OrnamentalIcon(if (showPass) Icons.Default.VisibilityOff else Icons.Default.Visibility, null, tint = MetallicSilver)
+                            OrnamentalIcon(
+                                if (showPass) Icons.Default.VisibilityOff else Icons.Default.Visibility,
+                                stringResource(if (showPass) R.string.backup_hide_passphrase else R.string.backup_show_passphrase),
+                                tint = MetallicSilver,
+                            )
                         }
                     },
                     modifier = Modifier.fillMaxWidth(),
@@ -514,9 +526,10 @@ private fun PassphraseDialog(
                 if (isExport) {
                     OutlinedTextField(
                         value = confirm, onValueChange = { confirm = it },
-                        label = { Text("تأكيد كلمة المرور *") }, singleLine = true,
+                        label = { Text(stringResource(R.string.backup_passphrase_confirm)) }, singleLine = true,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
                         isError = mismatch,
-                        supportingText = if (mismatch) { { Text("كلمتا المرور غير متطابقتان", color = EmergencyRed) } } else null,
+                        supportingText = if (mismatch) { { Text(stringResource(R.string.backup_passphrase_mismatch), color = EmergencyRed) } } else null,
                         visualTransformation = PasswordVisualTransformation(),
                         modifier = Modifier.fillMaxWidth(),
                         colors = OutlinedTextFieldDefaults.colors(
@@ -536,9 +549,9 @@ private fun PassphraseDialog(
                 } else {
                     passphrase.isNotBlank()
                 },
-            ) { Text(if (isExport) "تشفير وحفظ" else "فك التشفير") }
+            ) { Text(stringResource(if (isExport) R.string.backup_encrypt_and_save else R.string.backup_replace_action)) }
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("إلغاء", color = MetallicSilver) } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.btn_cancel), color = MetallicSilver) } },
     )
 }
 

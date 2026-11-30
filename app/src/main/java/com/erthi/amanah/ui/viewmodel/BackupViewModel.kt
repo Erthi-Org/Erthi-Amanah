@@ -1,6 +1,7 @@
 package com.erthi.amanah.ui.viewmodel
 
 import com.erthi.amanah.BuildConfig
+import com.erthi.amanah.R
 import com.erthi.amanah.data.security.CredentialMinimums
 import android.content.Context
 import android.content.Intent
@@ -8,6 +9,7 @@ import android.net.Uri
 import android.system.Os
 import android.system.OsConstants
 import android.util.Base64
+import androidx.annotation.StringRes
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.room.withTransaction
@@ -64,9 +66,11 @@ import javax.inject.Inject
 sealed class BackupState {
     data object Idle : BackupState()
     data object InProgress : BackupState()
-    data class Success(val message: String, val warnings: List<String> = emptyList()) : BackupState()
-    data class Error(val message: String) : BackupState()
+    data class Success(@StringRes val messageRes: Int, val sizeKiB: Long? = null) : BackupState()
+    data class Error(@StringRes val messageRes: Int) : BackupState()
 }
+
+private class PortableBackupSelected : IllegalArgumentException()
 
 sealed class DriveState {
     data object Idle : DriveState()
@@ -208,20 +212,18 @@ class BackupViewModel @Inject constructor(
             _state.value = BackupState.InProgress
             try {
                 val size = withExportArchive(::buildDeviceStreamingArchive) { documentArchives.write(uri, it) }
-                _state.value = BackupState.Success("✅ تم تصدير النسخة بنجاح — ${size / 1024} كيلوبايت")
+                _state.value = BackupState.Success(R.string.backup_export_done, size / 1024)
             } catch (e: CancellationException) {
                 throw e
-            } catch (e: IllegalArgumentException) {
-                _state.value = BackupState.Error("❌ ${e.message}")
             } catch (_: Exception) {
-                _state.value = BackupState.Error(ERROR_EXPORT_DOCUMENT)
+                _state.value = BackupState.Error(R.string.backup_error_write)
             }
         }
     }
 
     fun exportPortableBackup(uri: Uri, passphrase: String) {
         if (!CredentialMinimums.validNewBackupPassphrase(passphrase)) {
-            _state.value = BackupState.Error("كلمة المرور يجب أن تكون 12 حرفاً على الأقل")
+            _state.value = BackupState.Error(R.string.backup_error_passphrase)
             return
         }
         viewModelScope.launch {
@@ -230,13 +232,11 @@ class BackupViewModel @Inject constructor(
                 val size = withExportArchive({ buildPortableArchive(passphrase, it) }) {
                     documentArchives.write(uri, it)
                 }
-                _state.value = BackupState.Success("✅ تم تصدير النسخة المحمولة — ${size / 1024} كيلوبايت")
+                _state.value = BackupState.Success(R.string.backup_export_done, size / 1024)
             } catch (e: CancellationException) {
                 throw e
-            } catch (e: IllegalArgumentException) {
-                _state.value = BackupState.Error("❌ ${e.message}")
             } catch (_: Exception) {
-                _state.value = BackupState.Error(ERROR_EXPORT_DOCUMENT)
+                _state.value = BackupState.Error(R.string.backup_error_write)
             }
         }
     }
@@ -305,7 +305,7 @@ class BackupViewModel @Inject constructor(
                     when {
                         magic9Str == WASI_BAK4_MAGIC -> restoreFromDeviceArchive(din, cancellation)
                         magic9Str == WASI_BAK3_MAGIC || magic9Str == PortableBackupSeal.MAGIC ->
-                            throw IllegalArgumentException("هذه نسخة محمولة. استخدم «استعادة نسخة محمولة».")
+                            throw PortableBackupSelected()
                         magic8Str == "WASI_BAK" -> {
                             // Last byte of magic9 is the first byte of the 4-byte ivLen
                             val ivLen = ((magic9[8].toInt() and 0xFF) shl 24) or
@@ -320,21 +320,21 @@ class BackupViewModel @Inject constructor(
                         else -> throw IllegalArgumentException("الملف غير صالح أو تالف")
                     }
                 }
-                _state.value = BackupState.Success("✅ تمت الاستعادة بنجاح")
+                _state.value = BackupState.Success(R.string.backup_restore_done)
             } catch (_: RestoreCancelled) {
                 _state.value = BackupState.Idle
             } catch (e: CancellationException) {
                 throw e
-            } catch (e: IllegalArgumentException) {
-                _state.value = BackupState.Error("❌ ${e.message}")
+            } catch (_: PortableBackupSelected) {
+                _state.value = BackupState.Error(R.string.backup_error_use_portable)
             } catch (_: GeneralSecurityException) {
-                _state.value = BackupState.Error(ERROR_CROSS_DEVICE_RESTORE)
+                _state.value = BackupState.Error(R.string.backup_error_original_device)
             } catch (_: SecurityException) {
-                _state.value = BackupState.Error(ERROR_IMPORT_DOCUMENT)
+                _state.value = BackupState.Error(R.string.backup_error_read)
             } catch (_: FileNotFoundException) {
-                _state.value = BackupState.Error(ERROR_IMPORT_DOCUMENT)
+                _state.value = BackupState.Error(R.string.backup_error_read)
             } catch (_: Exception) {
-                _state.value = BackupState.Error(ERROR_RESTORE)
+                _state.value = BackupState.Error(R.string.backup_error_restore)
             } finally {
                 _canCancelRestore.value = false
                 localRestore = null
@@ -351,21 +351,19 @@ class BackupViewModel @Inject constructor(
             _state.value = BackupState.InProgress
             try {
                 documentArchives.read(uri) { restorePortableArchive(cancellation.reading(it), passphrase, cancellation) }
-                _state.value = BackupState.Success("✅ تمت الاستعادة المحمولة بنجاح")
+                _state.value = BackupState.Success(R.string.backup_restore_done)
             } catch (_: RestoreCancelled) {
                 _state.value = BackupState.Idle
             } catch (e: CancellationException) {
                 throw e
-            } catch (e: IllegalArgumentException) {
-                _state.value = BackupState.Error("❌ ${e.message}")
             } catch (_: SecurityException) {
-                _state.value = BackupState.Error(ERROR_IMPORT_DOCUMENT)
+                _state.value = BackupState.Error(R.string.backup_error_read)
             } catch (_: FileNotFoundException) {
-                _state.value = BackupState.Error(ERROR_IMPORT_DOCUMENT)
-            } catch (e: LegacyDocumentKeyException) {
-                _state.value = BackupState.Error(requireNotNull(e.message))
+                _state.value = BackupState.Error(R.string.backup_error_read)
+            } catch (_: LegacyDocumentKeyException) {
+                _state.value = BackupState.Error(R.string.backup_error_legacy_document_key)
             } catch (_: Exception) {
-                _state.value = BackupState.Error(ERROR_RESTORE)
+                _state.value = BackupState.Error(R.string.backup_error_restore)
             } finally {
                 _canCancelRestore.value = false
                 localRestore = null
@@ -1607,14 +1605,6 @@ class BackupViewModel @Inject constructor(
     private enum class MediaType { AUDIO, VIDEO, DOCUMENT }
 
     companion object {
-        internal const val ERROR_IMPORT_DOCUMENT = "❌ تعذّرت قراءة الملف. تحقق من صلاحية الوصول واختره مجدداً."
-        private const val ERROR_EXPORT_DOCUMENT = "❌ تعذّرت كتابة النسخة. تحقق من مساحة التخزين والوجهة."
-        private const val ERROR_RESTORE = "❌ تعذّرت الاستعادة. تحقق من سلامة الملف ومساحة التخزين."
-
-        /** Shown when a device-bound (BAK4) archive is opened on a different device. */
-        internal const val ERROR_CROSS_DEVICE_RESTORE =
-            "❌ تعذّر فك تشفير النسخة — هذا الملف مخصص لجهاز آخر."
-
         const val WASI_AUD_MAGIC = "WASI_AUD"
         const val WASI_AU2_MAGIC = "WASI_AU2"  // chunked device-encrypted audio (bounded memory)
         const val WASI_BAK2_MAGIC = "WASI_BAK2"

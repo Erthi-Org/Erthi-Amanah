@@ -76,6 +76,7 @@ class ApplicationFlowTest {
 
         clickText(R.string.nav_backup)
         capture("06-backup-ar")
+        compose.onNodeWithText("استعادة نسخة محمولة").performScrollTo().assertIsDisplayed()
         clickBack()
         compose.onNodeWithContentDescription(text(R.string.nav_more)).performClick()
         clickText(R.string.settings_title)
@@ -108,6 +109,9 @@ class ApplicationFlowTest {
         compose.onNodeWithTag("unlock-entry").performScrollTo().performTextInput("672495")
         compose.onNodeWithTag("unlock-button").performScrollTo().performClick()
         waitForText(R.string.nav_home)
+        clickText(R.string.nav_backup)
+        compose.onNodeWithText("Restore portable backup").performScrollTo().assertIsDisplayed()
+        clickBack()
         clickText(R.string.nav_documents)
         waitForText(R.string.documents_empty)
         compose.onNodeWithContentDescription(text(R.string.documents_add_record)).performClick()

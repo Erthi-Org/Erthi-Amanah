@@ -116,20 +116,7 @@ class CrossDeviceRestoreMessageTest {
             } as? BackupState.Error ?: error("Expected Error state, got Success")
         }
 
-        // Message must be the fixed user-friendly constant, not a raw Java exception string.
-        assertEquals(
-            "Error message must match the fixed Arabic constant",
-            BackupViewModel.ERROR_CROSS_DEVICE_RESTORE,
-            errorState.message,
-        )
-        assertFalse(
-            "Error message must not contain raw exception class name",
-            errorState.message.contains("AEADBadTagException", ignoreCase = true),
-        )
-        assertFalse(
-            "Error message must not contain raw localizedMessage patterns",
-            errorState.message.contains("Tag mismatch", ignoreCase = true),
-        )
+        assertEquals(R.string.backup_error_original_device, errorState.messageRes)
 
         // Data-unchanged invariant: the synthetic will must still be in Room.
         val wills = runBlocking { db.willDao().getAllWills().first() }
@@ -167,7 +154,7 @@ class CrossDeviceRestoreMessageTest {
         val restore = runBlocking {
             withTimeout(10_000) { viewModel.state.first { it is BackupState.Success || it is BackupState.Error } }
         }
-        assertEquals(BackupState.Error(BackupViewModel.ERROR_IMPORT_DOCUMENT), restore)
+        assertEquals(BackupState.Error(R.string.backup_error_read), restore)
         assertEquals(title, runBlocking { db.willDao().getAllWills().first().single().title })
         assertNull(runBlocking { db.restoreJournalDao().getPendingJournal() })
     }
@@ -199,7 +186,7 @@ class CrossDeviceRestoreMessageTest {
                 viewModel.state.first { it is BackupState.Success || it is BackupState.Error }
             }
             assertTrue(result.toString(), result is BackupState.Error)
-            assertTrue((result as BackupState.Error).message.contains("الجهاز الأصلي"))
+            assertEquals(R.string.backup_error_legacy_document_key, (result as BackupState.Error).messageRes)
             assertEquals(canary, db.willDao().getAllWills().first().single().title)
             assertTrue(db.documentDao().getAllDocuments().first().isEmpty())
             assertNull(db.restoreJournalDao().getPendingJournal())
