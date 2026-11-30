@@ -18,9 +18,6 @@ import java.io.InputStreamReader
 import java.io.OutputStream
 import java.net.HttpURLConnection
 import java.net.URL
-import java.text.SimpleDateFormat
-import java.util.Locale
-import java.util.TimeZone
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -171,33 +168,7 @@ class DriveBackupManager @Inject constructor(
             ?: throw IllegalStateException("لم يتم تسجيل الدخول إلى Google")
         val tok = token(account)
 
-        val url = "$DRIVE_API/files?" +
-                "spaces=appDataFolder&" +
-                "orderBy=modifiedTime+desc&" +
-                "pageSize=20&" +
-                "fields=files(id,name,size,createdTime,modifiedTime)"
-        val conn = openConn(url, "GET", tok)
-        val response = conn.readResponse()
-        if (conn.responseCode !in 200..299) {
-            conn.disconnect()
-            throw DriveApiException("فشل جلب النسخ: ${conn.responseCode}")
-        }
-        conn.disconnect()
-
-        val filesArray = JSONObject(response).optJSONArray("files") ?: return@withContext emptyList()
-        val fmt = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss.SSS'Z'", Locale.US).apply {
-            timeZone = TimeZone.getTimeZone("UTC")
-        }
-        List(filesArray.length()) { i ->
-            val f = filesArray.getJSONObject(i)
-            DriveBackupFile(
-                id = f.getString("id"),
-                name = f.optString("name", "backup"),
-                sizeBytes = f.optLong("size", 0L),
-                createdTimeMs = fmt.parse(f.optString("createdTime", "1970-01-01T00:00:00.000Z"))?.time ?: 0L,
-                modifiedTimeMs = fmt.parse(f.optString("modifiedTime", "1970-01-01T00:00:00.000Z"))?.time ?: 0L,
-            )
-        }
+        DriveRecoveryClient { path -> openConn("$DRIVE_API$path", "GET", tok) }.listBackups()
     }
 
     // ── Download ─────────────────────────────────────────────────────────────
@@ -228,30 +199,8 @@ class DriveBackupManager @Inject constructor(
             ?: throw IllegalStateException("لم يتم تسجيل الدخول إلى Google")
         val tok = token(account)
 
-        val conn = openConn("$DRIVE_API/files/$fileId?alt=media", "GET", tok)
-        if (conn.responseCode !in 200..299) {
-            conn.disconnect()
-            throw DriveApiException("فشل التنزيل: ${conn.responseCode}")
-        }
-        try {
-            var received = 0L
-            val buffer = ByteArray(64 * 1024)
-            conn.inputStream.use { input ->
-                destination.outputStream().use { output ->
-                    while (true) {
-                        val count = input.read(buffer)
-                        if (count == -1) break
-                        received += count
-                        if (received > maxBytes) throw IllegalStateException(
-                            "حجم ملف النسخة يتجاوز الحد المسموح به"
-                        )
-                        output.write(buffer, 0, count)
-                    }
-                }
-            }
-        } finally {
-            conn.disconnect()
-        }
+        DriveRecoveryClient { path -> openConn("$DRIVE_API$path", "GET", tok) }
+            .download(fileId, destination, maxBytes)
     }
 
     // ── Delete ───────────────────────────────────────────────────────────────
@@ -274,6 +223,7 @@ class DriveBackupManager @Inject constructor(
     private fun openConn(url: String, method: String, token: String): HttpURLConnection {
         val conn = URL(url).openConnection() as HttpURLConnection
         conn.requestMethod = method
+        conn.instanceFollowRedirects = false
         conn.setRequestProperty("Authorization", "Bearer $token")
         conn.setRequestProperty("Accept", "application/json")
         conn.connectTimeout = TIMEOUT_MS

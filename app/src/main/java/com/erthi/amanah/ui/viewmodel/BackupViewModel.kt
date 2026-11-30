@@ -160,8 +160,11 @@ class BackupViewModel @Inject constructor(
             try {
                 _driveBackups.value = driveManager.listBackups()
                 _driveState.value = DriveState.Idle
-            } catch (e: Exception) {
-                _driveState.value = DriveState.Error("فشل تحميل قائمة النسخ: ${e.localizedMessage}")
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                _driveBackups.value = emptyList()
+                _driveState.value = DriveState.Error("تعذّر فتح قائمة نسخ Drive. تحقق من الاتصال وصلاحية الحساب.")
             }
         }
     }

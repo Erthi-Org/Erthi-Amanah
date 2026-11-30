@@ -106,3 +106,14 @@ Before publishing to Google Play:
 2. Submit the OAuth consent screen for Google verification (required for apps
    with more than 100 test users or for public production).
 3. The consent screen review typically takes 3–5 business days.
+
+## Recovering archives from a retained installation
+
+Wasiyyati historically stored archives in Drive's `appDataFolder` using the `drive.appdata` OAuth scope. That private space is specific to the Google account and app identity. Android's Drive document picker does not browse it. Access in a separately registered Debug OAuth project cannot prove access to archives from a previously distributed app. Preserve the installed app, its Android app data and Keystore, the archive passphrase, and the original OAuth project, package and signing-certificate identity until recovery has been validated.
+
+1. The owner provides an approved synthetic account, access to the historical OAuth configuration, and a retained test installation from the affected distribution. Compare its package, OAuth project, certificate and account with the original values. Use synthetic archives created through that historical identity. Keep the existing installation and its data in place.
+2. Verify the allowed recovery candidate with that identity under separate signing authorization. The normal 1.0 candidate keeps direct Drive disabled. Test read-only discovery across multiple pages and download an archive listed in the private space. The recovery client checks the metadata's byte length and Drive transport checksum before opening the archive. The backup parser still authenticates the archive independently.
+3. Protect existing local records first with a separate portable backup. Restore the historical archive on the installation holding the original device key if its format requires one, then make a newly authenticated portable BAK5 export using the current reader and writer. Open that export on a second approved installation with an independent Keystore and compare decoded records and attachment bytes after reboot.
+4. Exercise expired authorization, explicit revocation, interruption, quota, invalid and partial archives, and successful retry. Confirm that no failed transfer changes live records or deletes the old remote archive. Check upload behavior on the retained legacy setup only with an approved synthetic account and fixture. Record both the old and candidate signing identities and the exact evidence before approving an upgrade for affected installations.
+
+Automated tests exercise discovery across pages, complete and altered downloads, truncated transfers, HTTP authentication and quota errors, and connection interruption with offline synthetic responses. Real Google authorization, historical identity continuity and physical-device recovery still require owner-supplied approved inputs.

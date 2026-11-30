@@ -386,7 +386,7 @@ class CrossDeviceRestoreMessageTest {
         val passphrase = "synthetic historical path-only fixture"
         var restored: File? = null
         try {
-            db.willDao().insertWill(WillEntity(title = "Current will"))
+            db.willDao().insertWill(WillEntity(title = "Current will", content = "Current body"))
             val originalRow = DocumentEntity(title = "Current doc", filePath = oldDocument.absolutePath)
             db.documentDao().insertDocument(originalRow)
             // Path-only fields came from the v2 writer at d172d0e, before embedded files.
@@ -419,7 +419,7 @@ class CrossDeviceRestoreMessageTest {
         tempArchive = newProviderArchive("legacy-framing-")
         val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", tempArchive)
         val passphrase = "synthetic historical envelope fixture"
-        db.willDao().insertWill(WillEntity(title = "Keep current will"))
+        db.willDao().insertWill(WillEntity(title = "Keep current will", content = "Current body"))
         for ((version, append) in listOf(99 to false, 2 to true)) {
             writeLegacyJson("fixture.txt", "synthetic".encodeToByteArray(), passphrase, portable = true, version = version)
             if (append) tempArchive.appendBytes(byteArrayOf(42))
