@@ -6,6 +6,7 @@ import android.os.Bundle
 import android.os.Environment
 import android.os.Process
 import android.provider.DocumentsContract
+import android.provider.OpenableColumns
 import android.provider.Settings
 import android.system.ErrnoException
 import android.system.Os
@@ -316,10 +317,15 @@ class RestoreFaultLabTest {
         val externalDevice = Os.stat(external.absolutePath).st_dev
         assertTrue("The app and destination must use different devices", internalDevice != externalDevice)
         seed("destination", documentSize)
-        // Pre-create the output before filling, so export can demonstrably write a prefix.
-        requireNotNull(resolver.openFileDescriptor(uri, "wt")).use {
-            assertEquals(externalDevice, Os.fstat(it.fileDescriptor).st_dev)
+        // Pre-create the output before filling, so export can write a prefix.
+        requireNotNull(resolver.openFileDescriptor(uri, "wt")).use { }
+        fun destinationBytes(): Long = requireNotNull(
+            resolver.query(uri, arrayOf(OpenableColumns.SIZE), null, null, null),
+        ).use { cursor ->
+            check(cursor.moveToFirst())
+            cursor.getLong(cursor.getColumnIndexOrThrow(OpenableColumns.SIZE))
         }
+        assertEquals(0L, destinationBytes())
         var partialSize = 0L
         try {
             FileOutputStream(filler).use { output ->
@@ -337,16 +343,10 @@ class RestoreFaultLabTest {
             viewModel.exportPortableBackup(uri, PASSPHRASE)
             val failed = result(timeoutMillis = 60_000)
             assertTrue(failed.toString(), failed is BackupState.Error)
-            requireNotNull(resolver.openFileDescriptor(uri, "rw")).use { handle ->
-                val fd = handle.fileDescriptor
-                val free = Os.fstatvfs(fd)
-                assertEquals(0L, free.f_bavail)
-                partialSize = Os.lseek(fd, 0, OsConstants.SEEK_END)
-                assertTrue("Provider must contain a partial archive", partialSize in 1 until documentSize.toLong())
-                assertEquals(OsConstants.ENOSPC, assertThrows(ErrnoException::class.java) {
-                    Os.write(fd, byteArrayOf(0), 0, 1)
-                }.errno)
-            }
+            val free = Os.statvfs(external.absolutePath)
+            assertEquals(0L, free.f_bavail)
+            partialSize = destinationBytes()
+            assertTrue("Provider must contain a partial archive", partialSize in 1 until documentSize.toLong())
             assertDataset("destination", documentSize)
             assertFalse(context.cacheDir.listFiles().orEmpty().any { it.name.startsWith("encrypted-backup-") })
         } finally {

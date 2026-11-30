@@ -14,6 +14,7 @@ import android.provider.DocumentsContract.Document;
 import android.provider.DocumentsContract.Root;
 import android.provider.DocumentsProvider;
 import android.system.ErrnoException;
+import android.system.Os;
 import android.system.OsConstants;
 import java.io.File;
 import java.io.FileNotFoundException;
@@ -80,7 +81,7 @@ public final class RestoreLabDocumentsProvider extends DocumentsProvider {
             return openPausedArchive();
         }
         if (REMOVABLE.equals(documentId)) {
-            return ParcelFileDescriptor.open(documentFile(REMOVABLE), ParcelFileDescriptor.parseMode(mode));
+            return openRemovableDocument(mode);
         }
         if (!PARTIAL.equals(documentId) || !mode.startsWith("w")) {
             throw new FileNotFoundException("Unsupported fixture access");
@@ -124,6 +125,79 @@ public final class RestoreLabDocumentsProvider extends DocumentsProvider {
         } catch (IOException | RuntimeException failure) {
             closeWriter(target, thread);
             FileNotFoundException rejected = new FileNotFoundException("Unable to open the fixture destination");
+            rejected.initCause(failure);
+            throw rejected;
+        }
+    }
+
+    /**
+     * Android may deny a transferred descriptor for another UID's private external directory.
+     * Keep the physical descriptor in its owning process and return a SAF proxy.
+     */
+    private ParcelFileDescriptor openRemovableDocument(String mode) throws FileNotFoundException {
+        if (!"r".equals(mode) && !"wt".equals(mode)) {
+            throw new FileNotFoundException("Unsupported removable document mode");
+        }
+        boolean writing = "wt".equals(mode);
+        File backing = documentFile(REMOVABLE);
+        RandomAccessFile target = new RandomAccessFile(backing, writing ? "rw" : "r");
+        HandlerThread thread = new HandlerThread("restore-lab-removable");
+        thread.start();
+        try {
+            if (writing) target.setLength(0);
+            StorageManager storage = Objects.requireNonNull(getContext()).getSystemService(StorageManager.class);
+            return storage.openProxyFileDescriptor(writing ? ParcelFileDescriptor.MODE_WRITE_ONLY
+                    : ParcelFileDescriptor.MODE_READ_ONLY,
+                new ProxyFileDescriptorCallback() {
+                    @Override public long onGetSize() throws ErrnoException {
+                        try {
+                            return target.length();
+                        } catch (IOException failure) {
+                            throw new ErrnoException("removable size", OsConstants.EIO, failure);
+                        }
+                    }
+
+                    @Override public int onRead(long offset, int size, byte[] data) throws ErrnoException {
+                        try {
+                            return Os.pread(target.getFD(), data, 0, size, offset);
+                        } catch (IOException failure) {
+                            throw new ErrnoException("removable read", OsConstants.EIO, failure);
+                        }
+                    }
+
+                    @Override public int onWrite(long offset, int size, byte[] data) throws ErrnoException {
+                        int written = 0;
+                        try {
+                            while (written < size) {
+                                int count = Os.pwrite(target.getFD(), data, written, size - written, offset + written);
+                                if (count == 0) throw new IOException("No progress writing destination");
+                                written += count;
+                            }
+                            target.getFD().sync();
+                            return written;
+                        } catch (ErrnoException failure) {
+                            if (failure.errno == OsConstants.ENOSPC) {
+                                try (FileOutputStream report = new FileOutputStream(documentFile("destination-enospc"))) {
+                                    String evidence = "KERNEL_ENOSPC device=" + Os.stat(backing.getAbsolutePath()).st_dev
+                                        + " bytes=" + target.length() + "\n";
+                                    report.write(evidence.getBytes(StandardCharsets.US_ASCII));
+                                } catch (IOException | ErrnoException unavailable) {
+                                    failure.addSuppressed(unavailable);
+                                }
+                            }
+                            throw failure;
+                        } catch (IOException failure) {
+                            throw new ErrnoException("removable write", OsConstants.EIO, failure);
+                        }
+                    }
+
+                    @Override public void onRelease() {
+                        closeWriter(target, thread);
+                    }
+                }, new Handler(thread.getLooper()));
+        } catch (IOException | RuntimeException failure) {
+            closeWriter(target, thread);
+            FileNotFoundException rejected = new FileNotFoundException("Unable to open removable destination");
             rejected.initCause(failure);
             throw rejected;
         }
