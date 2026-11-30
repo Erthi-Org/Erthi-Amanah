@@ -9,10 +9,13 @@ import android.os.SystemClock
 import android.provider.MediaStore
 import android.view.KeyEvent
 import android.view.PixelCopy
+import android.view.View
 import android.view.WindowManager
 import androidx.appcompat.app.AppCompatDelegate
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.platform.ViewRootForTest
+import androidx.compose.ui.window.DialogWindowProvider
 import androidx.core.os.LocaleListCompat
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
@@ -62,7 +65,8 @@ class ApplicationFlowTest {
         waitForText(R.string.documents_empty)
         capture("04-documents-ar")
         compose.onNodeWithContentDescription(text(R.string.documents_add_record)).performClick()
-        capture("05-add-document-ar")
+        compose.onNodeWithText(text(R.string.documents_name)).assertIsDisplayed()
+        capture("05-add-document-ar", dialog = true)
         clickText(R.string.btn_cancel)
         clickBack()
 
@@ -172,11 +176,15 @@ class ApplicationFlowTest {
         compose.onNodeWithText(text(R.string.will_no_matches)).assertIsDisplayed()
     }
 
-    private fun capture(name: String) {
+    private fun capture(name: String, dialog: Boolean = false) {
         compose.mainClock.advanceTimeBy(1_000)
         compose.waitForIdle()
         val activity = compose.activity
-        val window = activity.window
+        val window = if (dialog) {
+            val root = compose.onNode(isDialog()).fetchSemanticsNode().root as ViewRootForTest
+            generateSequence(root.view) { it.parent as? View }
+                .filterIsInstance<DialogWindowProvider>().first().window
+        } else activity.window
         val decor = window.decorView
         val handler = Handler(Looper.getMainLooper())
         try {
